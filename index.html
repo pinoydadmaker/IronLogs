@@ -1041,21 +1041,33 @@
       // Each exercise remembers its rest time for next time, keyed by its normalized name
       let restByExercise = new Map();
 
-      function loadRestByExercise() {
-        restByExercise = new Map();
-        let raw = null;
-        try {
-          raw = JSON.parse(localStorage.getItem(REST_BY_EXERCISE_KEY) || 'null');
-        } catch (e) {
-          return;
-        }
-        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+      // Used for both localStorage and imported files
+      function sanitizeRestByExercise(raw) {
+        const map = new Map();
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return map;
         for (const [key, val] of Object.entries(raw)) {
-          if (restByExercise.size >= MAX_REMEMBERED_RESTS) break;
+          if (map.size >= MAX_REMEMBERED_RESTS) break;
           const k = normalizeExName(key).slice(0, 100);
           if (!k || FORBIDDEN_KEYS.has(k)) continue;
           const sec = sanitizeRestSeconds(val, 0);
-          if (sec >= 15) restByExercise.set(k, sec);
+          if (sec >= 15) map.set(k, sec);
+        }
+        return map;
+      }
+
+      function saveRestByExercise() {
+        try {
+          localStorage.setItem(REST_BY_EXERCISE_KEY, JSON.stringify(Object.fromEntries(restByExercise)));
+        } catch (e) {
+          // non-critical
+        }
+      }
+
+      function loadRestByExercise() {
+        try {
+          restByExercise = sanitizeRestByExercise(JSON.parse(localStorage.getItem(REST_BY_EXERCISE_KEY) || 'null'));
+        } catch (e) {
+          restByExercise = new Map();
         }
       }
 
@@ -1065,11 +1077,7 @@
         restByExercise.delete(k); // most recent last, so the oldest are dropped first
         restByExercise.set(k, sec);
         while (restByExercise.size > MAX_REMEMBERED_RESTS) restByExercise.delete(restByExercise.keys().next().value);
-        try {
-          localStorage.setItem(REST_BY_EXERCISE_KEY, JSON.stringify(Object.fromEntries(restByExercise)));
-        } catch (e) {
-          // non-critical
-        }
+        saveRestByExercise();
       }
 
       function rememberedRest(name) {
@@ -1081,13 +1089,16 @@
         return rememberedRest(name) || rest.duration;
       }
 
+      // { duration, autoStart } from storage or an imported file; null when not usable
+      function sanitizeRestSettings(raw) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+        return { duration: sanitizeNumber(raw.duration, { min: 15, max: 900, integer: true, fallback: 90 }), autoStart: raw.autoStart !== false };
+      }
+
       function loadRestSettings() {
         try {
-          const raw = JSON.parse(localStorage.getItem(REST_KEY) || 'null');
-          if (raw && typeof raw === 'object') {
-            rest.duration = sanitizeNumber(raw.duration, { min: 15, max: 900, integer: true, fallback: 90 });
-            rest.autoStart = raw.autoStart !== false;
-          }
+          const settings = sanitizeRestSettings(JSON.parse(localStorage.getItem(REST_KEY) || 'null'));
+          if (settings) Object.assign(rest, settings);
         } catch (e) {
           // keep defaults
         }
@@ -1114,9 +1125,12 @@
         return `rounded-md px-2.5 py-1 transition ${active ? 'bg-violet-500 font-bold text-slate-950' : 'text-slate-400 hover:text-white'}`;
       }
 
+      const restLabelName = (ex) => String(ex.name || '').trim() || 'this exercise';
+
       // The "Rest" row under each exercise name: presets + Start
       function restRowHtml(ex) {
         const safeExId = escapeHtml(ex.id);
+        const safeName = escapeHtml(restLabelName(ex));
         const presets = REST_PRESETS.map((sec) => {
           const active = sec === ex.restSec;
           return `<button type="button" data-action="rest-preset" data-ex-id="${safeExId}" data-sec="${sec}" aria-pressed="${active}" class="${restPresetClass(active)}">${formatClock(sec)}</button>`;
@@ -1127,8 +1141,8 @@
               ${icon('timer', 'h-3.5 w-3.5 text-violet-400')}
               <span>Rest</span>
             </div>
-            <div role="group" aria-label="Rest time for this exercise" class="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-xs font-semibold tabular-nums">${presets}</div>
-            <button type="button" data-action="rest-start" data-ex-id="${safeExId}" title="Start a ${formatClock(ex.restSec)} rest" class="ml-auto inline-flex items-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-xs font-semibold text-violet-300 transition hover:bg-violet-500/20">
+            <div role="group" data-rest-group aria-label="Rest time for ${safeName}" class="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-xs font-semibold tabular-nums">${presets}</div>
+            <button type="button" data-action="rest-start" data-ex-id="${safeExId}" aria-label="Start rest for ${safeName}" title="Start a ${formatClock(ex.restSec)} rest" class="ml-auto inline-flex items-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-xs font-semibold text-violet-300 transition hover:bg-violet-500/20">
               ${icon('play', 'h-3.5 w-3.5')}
               <span>Start</span>
             </button>
@@ -1142,8 +1156,13 @@
           btn.className = restPresetClass(active);
           btn.setAttribute('aria-pressed', String(active));
         });
+        const group = card.querySelector('[data-rest-group]');
+        if (group) group.setAttribute('aria-label', `Rest time for ${restLabelName(ex)}`);
         const start = card.querySelector('[data-action="rest-start"]');
-        if (start) start.title = `Start a ${formatClock(ex.restSec)} rest`;
+        if (start) {
+          start.title = `Start a ${formatClock(ex.restSec)} rest`;
+          start.setAttribute('aria-label', `Start rest for ${restLabelName(ex)}`);
+        }
       }
 
       // Must be called from a tap/click so mobile browsers allow sound later
@@ -2242,13 +2261,11 @@
           const ex = sessionExercises.find((x) => x.id === e.target.dataset.exId);
           if (ex) {
             ex.name = e.target.value;
-            // a remembered rest time for this exercise applies, unless a preset was picked in this card
-            const remembered = rememberedRest(ex.name);
-            if (!ex.restPicked && remembered && remembered !== ex.restSec) {
-              ex.restSec = remembered;
-              const restCard = e.target.closest('[data-ex-card]');
-              if (restCard) patchRestRow(restCard, ex);
-            }
+            // Until a preset is picked in this card, its time follows the name: the time remembered
+            // for exactly this name, else the default (so "Squat" -> "Squat Jumps" doesn't keep Squat's time)
+            if (!ex.restPicked) ex.restSec = restFor(ex.name);
+            const restCard = e.target.closest('[data-ex-card]');
+            if (restCard) patchRestRow(restCard, ex); // also updates the accessible labels
             if (!ex.manualBwOverride && isBodyweightName(ex.name) && !ex.isBodyweight) {
               ex.isBodyweight = true;
               renderSession();
@@ -2308,6 +2325,7 @@
             return;
           }
           const sec = sanitizeRestSeconds(btn.dataset.sec, rest.duration);
+          const changed = sec !== ex.restSec;
           ex.restSec = sec;
           ex.restPicked = true;
           rest.duration = sec; // new exercises start with the last time picked
@@ -2315,7 +2333,8 @@
           if (ex.name.trim()) rememberRest(ex.name, sec);
           const card = btn.closest('[data-ex-card]');
           if (card) patchRestRow(card, ex);
-          if (rest.endsAt && rest.exId === ex.id) startRest(sec, ex.id); // this card's rest is running: restart
+          // this card's rest is running: restart with the new time (tapping the selected time again does nothing)
+          if (changed && rest.endsAt && rest.exId === ex.id) startRest(sec, ex.id);
           return;
         }
 
@@ -2450,7 +2469,7 @@
 
       // Export & Import JSON
       document.getElementById('exportBtn').addEventListener('click', () => {
-        const blob = new Blob([JSON.stringify({ unit, workouts, dailyGoals, dailyLogs, cardioLogs }, null, 2)], { type: 'application/json' });
+        const blob = new Blob([JSON.stringify({ unit, workouts, dailyGoals, dailyLogs, cardioLogs, restByExercise: Object.fromEntries(restByExercise), restSettings: { duration: rest.duration, autoStart: rest.autoStart } }, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -2492,6 +2511,10 @@
             if (Array.isArray(parsed.dailyGoals)) next.dailyGoals = sanitizeDailyGoals(parsed.dailyGoals);
             if (parsed.dailyLogs && typeof parsed.dailyLogs === 'object') next.dailyLogs = sanitizeDailyLogs(parsed.dailyLogs);
             if (Array.isArray(parsed.cardioLogs)) next.cardioLogs = sanitizeCardioLogs(parsed.cardioLogs, next.unit);
+            // rest times (files exported before this existed simply don't have these)
+            if (parsed.restByExercise && typeof parsed.restByExercise === 'object' && !Array.isArray(parsed.restByExercise)) next.restByExercise = sanitizeRestByExercise(parsed.restByExercise);
+            const importedRest = sanitizeRestSettings(parsed.restSettings);
+            if (importedRest) next.restSettings = importedRest;
           }
           const nextWorkouts = sanitizeWorkouts(rawWorkouts, next.unit);
           nextWorkouts.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
@@ -2509,6 +2532,15 @@
             dailyLogs = next.dailyLogs;
             cardioLogs = next.cardioLogs;
             workouts = nextWorkouts;
+            if (next.restByExercise) {
+              restByExercise = next.restByExercise;
+              saveRestByExercise();
+            }
+            if (next.restSettings) {
+              Object.assign(rest, next.restSettings);
+              saveRestSettings();
+              renderRestSettings();
+            }
             saveStorage();
             renderUnitToggle();
             updateHistoryBadge();
