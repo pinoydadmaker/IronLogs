@@ -1,6 +1,6 @@
 // IronLog service worker: makes the app work offline.
 // Bump CACHE_VERSION when changing the list below to drop old caches.
-const CACHE_VERSION = 'ironlog-v2';
+const CACHE_VERSION = 'ironlog-v3';
 
 const APP_SHELL = [
   './',

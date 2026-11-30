@@ -984,25 +984,76 @@
         }
       }
 
-      function playBeeps() {
+      // Boxing ring bell, tuned to a reference analysis of a classic heavy brass ring bell:
+      // F0 680 Hz with overtones 1380/2150/3420/5800 Hz, <5 ms attack, ~4.2 s RT60,
+      // shimmering brass (spectral centroid ~1.9 kHz); strikes 0.33 s apart (a bit quicker than the reference).
+      // [frequency Hz, level, seconds to fade out (-80 dB), shimmer detune Hz]
+      const BELL_PARTIALS = [
+        [680, 1.0, 5.5, 1.4], [1380, 0.6, 4.5, 2.1], [2150, 0.44, 3.5, 2.6], [3420, 0.3, 2.3, 0], [5800, 0.15, 1.1, 0]
+      ];
+
+      function strikeBell(ctx, out, when, accent = 1) {
+        BELL_PARTIALS.forEach(([freq, level, decay, detune]) => {
+          // a quieter, slightly detuned twin beats against the main tone: the brass "shimmer"
+          const voices = detune ? [[0, 0.72], [detune, 0.28]] : [[0, 1]];
+          voices.forEach(([d, share]) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = freq + d;
+            // two-stage decay like a real bell: a loud "hit" that drops fast, then the long ring
+            const peak = level * share * accent;
+            g.gain.setValueAtTime(0.0001, when);
+            g.gain.exponentialRampToValueAtTime(peak, when + 0.001);
+            g.gain.exponentialRampToValueAtTime(peak * 0.45, when + 0.35);
+            g.gain.exponentialRampToValueAtTime(0.0001, when + decay);
+            osc.connect(g).connect(out);
+            osc.start(when);
+            osc.stop(when + decay + 0.05);
+          });
+        });
+        // clapper "clang": short bright noise burst
+        const len = Math.floor(ctx.sampleRate * 0.04);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
+        const noise = ctx.createBufferSource();
+        noise.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 3400;
+        bp.Q.value = 0.7;
+        const ng = ctx.createGain();
+        ng.gain.value = 0.7 * accent;
+        noise.connect(bp).connect(ng).connect(out);
+        noise.start(when);
+      }
+
+      // "Ding-ding-ding" like the end of a boxing round
+      function playBoxingBell(ctx, start = ctx.currentTime + 0.02) {
+        // compressor keeps it loud without the overlapping strikes distorting
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -9;
+        comp.knee.value = 6;
+        comp.ratio.value = 3;
+        comp.attack.value = 0.002;
+        comp.release.value = 0.25;
+        const master = ctx.createGain();
+        master.gain.value = 0.68;
+        const output = ctx.createGain(); // after the compressor, which adds its own makeup gain
+        output.gain.value = 0.8;
+        master.connect(comp).connect(output).connect(ctx.destination);
+        [0, 0.33, 0.66].forEach((offset) => strikeBell(ctx, master, start + offset));
+        return start + 0.66 + 5.7;
+      }
+
+      function playRestOverSound() {
         const ctx = rest.audioCtx;
         if (!ctx) return;
         try {
-          [0, 0.25, 0.5].forEach((offset, i) => {
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.value = i === 2 ? 1320 : 880;
-            const t = ctx.currentTime + offset;
-            gain.gain.setValueAtTime(0.0001, t);
-            gain.gain.exponentialRampToValueAtTime(0.35, t + 0.02);
-            gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-            osc.connect(gain).connect(ctx.destination);
-            osc.start(t);
-            osc.stop(t + 0.2);
-          });
+          playBoxingBell(ctx);
         } catch (e) {
-          // ignore
+          // sound is optional
         }
       }
 
@@ -1047,7 +1098,7 @@
 
       function finishRest() {
         stopRest();
-        playBeeps();
+        playRestOverSound();
         if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 300]);
         showToast('Rest over — time for your next set 💪');
       }
