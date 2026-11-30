@@ -556,9 +556,10 @@
         return integer ? Math.round(clamped) : clamped;
       }
 
-      function sanitizeWorkouts(raw) {
+      function sanitizeWorkouts(raw, fallbackUnit = unit) {
         if (!Array.isArray(raw)) return [];
         const result = [];
+        const seenIds = new Set();
         const limit = Math.min(raw.length, MAX_WORKOUTS);
         for (let i = 0; i < limit; i++) {
           const item = raw[i];
@@ -595,12 +596,15 @@
           if (exercises.length === 0) continue;
 
           const stats = calcWorkoutStats(exercises);
+          let id = sanitizeId(item.id);
+          if (seenIds.has(id)) id = uid(); // duplicate ids would make Delete remove both
+          seenIds.add(id);
           result.push({
-            id: sanitizeId(item.id),
+            id,
             title: sanitizeText(item.title, 120) || `${exercises[0].muscle} Session`,
             date: sanitizeDate(item.date),
             notes: sanitizeText(item.notes, 500),
-            unit: sanitizeUnit(item.unit, ['lbs', 'kg'], unit),
+            unit: sanitizeUnit(item.unit, ['lbs', 'kg'], fallbackUnit),
             totalVolume: stats.volume,
             totalSets: stats.sets,
             totalReps: stats.reps,
@@ -662,11 +666,12 @@
         return cleanLogs;
       }
 
-      function sanitizeCardioLogs(raw) {
+      function sanitizeCardioLogs(raw, weightUnit = unit) {
         if (!Array.isArray(raw)) return [];
         const result = [];
+        const seenIds = new Set();
         const limit = Math.min(raw.length, MAX_CARDIO);
-        const defaultDistUnit = unit === 'kg' ? 'km' : 'mi';
+        const defaultDistUnit = weightUnit === 'kg' ? 'km' : 'mi';
         for (let i = 0; i < limit; i++) {
           const c = raw[i];
           if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
@@ -678,8 +683,11 @@
             metric === 'distance'
               ? sanitizeUnit(c.unit, ['mi', 'km'], defaultDistUnit)
               : 'min';
+          let id = sanitizeId(c.id, 'cardio_');
+          if (seenIds.has(id)) id = 'cardio_' + uid();
+          seenIds.add(id);
           result.push({
-            id: sanitizeId(c.id, 'cardio_'),
+            id,
             date: sanitizeDate(c.date),
             timestamp: sanitizeText(c.timestamp, 32),
             metric,
@@ -776,42 +784,79 @@
       }
 
       // Persistence
-      function loadStorage() {
-        try {
-          unit = sanitizeUnit(localStorage.getItem(UNIT_KEY), ['lbs', 'kg'], 'lbs');
+      let storageProblem = false;
 
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw) {
-            workouts = sanitizeWorkouts(JSON.parse(raw));
+      // Keep an untouched copy of data we couldn't read, before anything can overwrite it
+      function backupCorrupt(key, raw) {
+        storageProblem = true;
+        try {
+          const prefix = `ironlog_corrupt_${key}_`;
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith(prefix) && localStorage.getItem(k) === raw) return; // already backed up
           }
-          const rawGoals = localStorage.getItem(DAILY_GOALS_KEY);
-          if (rawGoals) {
-            dailyGoals = sanitizeDailyGoals(JSON.parse(rawGoals));
-          }
-          const rawLogs = localStorage.getItem(DAILY_LOGS_KEY);
-          if (rawLogs) {
-            dailyLogs = sanitizeDailyLogs(JSON.parse(rawLogs));
-          }
-          const rawCardio = localStorage.getItem(CARDIO_KEY);
-          if (rawCardio) {
-            cardioLogs = sanitizeCardioLogs(JSON.parse(rawCardio));
-          }
+          localStorage.setItem(prefix + Date.now(), raw);
         } catch (e) {
-          // Ignore storage restrictions or corrupt entries
+          // storage full: nothing more we can do
         }
       }
 
-      function saveStorage() {
+      // Each key is read on its own, so one damaged entry can't stop the others loading
+      function loadKey(key, sanitize, looksWrong) {
+        let raw = null;
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(workouts));
-          localStorage.setItem(UNIT_KEY, unit);
-          localStorage.setItem(DAILY_GOALS_KEY, JSON.stringify(dailyGoals));
-          localStorage.setItem(DAILY_LOGS_KEY, JSON.stringify(dailyLogs));
-          localStorage.setItem(CARDIO_KEY, JSON.stringify(cardioLogs));
+          raw = localStorage.getItem(key);
+        } catch (e) {
+          return undefined; // storage blocked
+        }
+        if (!raw) return undefined;
+        try {
+          const parsed = JSON.parse(raw);
+          const clean = sanitize(parsed);
+          if (looksWrong(parsed, clean)) backupCorrupt(key, raw);
+          return clean;
+        } catch (e) {
+          backupCorrupt(key, raw);
+          return undefined;
+        }
+      }
+
+      function loadStorage() {
+        try {
+          unit = sanitizeUnit(localStorage.getItem(UNIT_KEY), ['lbs', 'kg'], 'lbs');
+        } catch (e) {
+          // keep default
+        }
+        // "looks wrong": not the expected shape, or entries present but none were usable
+        const lostArray = (parsed, clean) => !Array.isArray(parsed) || (parsed.length > 0 && clean.length === 0);
+        const loadedWorkouts = loadKey(STORAGE_KEY, (v) => sanitizeWorkouts(v), lostArray);
+        if (loadedWorkouts) workouts = loadedWorkouts;
+        const loadedGoals = loadKey(DAILY_GOALS_KEY, sanitizeDailyGoals, (parsed) => !Array.isArray(parsed));
+        if (loadedGoals) dailyGoals = loadedGoals;
+        const loadedLogs = loadKey(DAILY_LOGS_KEY, sanitizeDailyLogs, (parsed) => !parsed || typeof parsed !== 'object' || Array.isArray(parsed));
+        if (loadedLogs) dailyLogs = loadedLogs;
+        const loadedCardio = loadKey(CARDIO_KEY, (v) => sanitizeCardioLogs(v), lostArray);
+        if (loadedCardio) cardioLogs = loadedCardio;
+      }
+
+      // Only the parts that changed are written: saveStorage('workouts'), saveStorage('goals', 'logs'), ...
+      // With no arguments everything is written.
+      const STORAGE_WRITERS = {
+        workouts: () => localStorage.setItem(STORAGE_KEY, JSON.stringify(workouts)),
+        unit: () => localStorage.setItem(UNIT_KEY, unit),
+        goals: () => localStorage.setItem(DAILY_GOALS_KEY, JSON.stringify(dailyGoals)),
+        logs: () => localStorage.setItem(DAILY_LOGS_KEY, JSON.stringify(dailyLogs)),
+        cardio: () => localStorage.setItem(CARDIO_KEY, JSON.stringify(cardioLogs))
+      };
+
+      function saveStorage(...parts) {
+        const which = parts.length ? parts : Object.keys(STORAGE_WRITERS);
+        try {
+          which.forEach((part) => STORAGE_WRITERS[part]());
         } catch (e) {
           showToast('Warning: Could not save data to local storage. Storage may be full or restricted.', true);
         }
-        lastPerformanceIndex = null;
+        if (which.includes('workouts')) lastPerformanceIndex = null;
       }
 
       // "Last time" hints: most recent saved performance of each exercise
@@ -847,6 +892,22 @@
         if (!fromUnit || fromUnit === unit) return w;
         const converted = fromUnit === 'lbs' ? w / LB_PER_KG : w * LB_PER_KG;
         return Math.round(converted * 2) / 2;
+      }
+
+      // Volume of a saved exercise / workout in the CURRENT unit (stored data is never changed)
+      function exerciseVolumeInUnit(ex, fromUnit) {
+        if (ex.isBodyweight) return 0;
+        return ex.sets.reduce((sum, s) => sum + convertWeight(s.weight || 0, fromUnit) * (s.reps || 0), 0);
+      }
+
+      // A saved set's weight for display in the current unit (unchanged when units match)
+      function displayWeight(weight, fromUnit) {
+        if (!fromUnit || fromUnit === unit) return String(Number(weight) || 0);
+        return formatWeight(convertWeight(weight, fromUnit));
+      }
+
+      function workoutVolumeInUnit(w) {
+        return w.exercises.reduce((sum, ex) => sum + exerciseVolumeInUnit(ex, w.unit), 0);
       }
 
       function formatWeight(w) {
@@ -1056,10 +1117,20 @@
       function playRestOverSound() {
         const ctx = rest.audioCtx;
         if (!ctx) return;
-        try {
-          playBoxingBell(ctx);
-        } catch (e) {
-          // sound is optional
+        const play = () => {
+          try {
+            playBoxingBell(ctx);
+          } catch (e) {
+            // sound is optional
+          }
+        };
+        // iOS suspends the audio context while the app is in the background
+        if (ctx.state !== 'running') {
+          Promise.resolve()
+            .then(() => ctx.resume())
+            .then(play, play);
+        } else {
+          play();
         }
       }
 
@@ -1088,6 +1159,10 @@
 
       function adjustRest(deltaSec) {
         if (!rest.endsAt) return;
+        if (rest.endsAt + deltaSec * 1000 <= Date.now()) {
+          stopRest(); // taking off more time than is left just ends the rest, quietly
+          return;
+        }
         rest.endsAt += deltaSec * 1000;
         rest.total = Math.max(rest.total + deltaSec, 1);
         updateRestBar();
@@ -1520,7 +1595,7 @@
         workouts.unshift(workout);
         if (workouts.length > MAX_WORKOUTS) workouts = workouts.slice(0, MAX_WORKOUTS);
         workouts.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
-        saveStorage();
+        saveStorage('workouts');
         updateHistoryBadge();
         renderDailyGoals();
         initBlankSession();
@@ -1569,14 +1644,14 @@
         list.innerHTML = filtered
           .map((w) => {
             const safeWorkoutId = escapeHtml(w.id);
-            const safeWorkoutUnit = escapeHtml(w.unit || unit);
+            const safeWorkoutUnit = escapeHtml(unit); // everything is shown in the current unit
             const muscles = [...new Set(w.exercises.map((e) => e.muscle))];
             const exBreakdown = w.exercises
               .map((ex) => {
                 const isBw = Boolean(ex.isBodyweight);
-                const exVol = ex.sets.reduce((sum, s) => sum + (s.weight || 0) * (s.reps || 0), 0);
+                const exVol = exerciseVolumeInUnit(ex, w.unit);
                 const exReps = ex.sets.reduce((sum, s) => sum + (s.reps || 0), 0);
-                const setsSummary = ex.sets.map((s) => (isBw ? `BW × ${s.reps}` : `${s.weight}×${s.reps}`)).join(', ');
+                const setsSummary = ex.sets.map((s) => (isBw ? `BW × ${s.reps}` : `${displayWeight(s.weight, w.unit)}×${s.reps}`)).join(', ');
                 return `
                   <div class="flex flex-col justify-between gap-1 rounded-xl bg-slate-950/70 px-3 py-2 text-xs sm:flex-row sm:items-center">
                     <div>
@@ -1612,7 +1687,7 @@
 
                   <div class="flex items-center justify-between gap-4 sm:justify-end">
                     <div class="text-left sm:text-right">
-                      <p class="text-lg font-extrabold text-emerald-400 tabular-nums">${formatNumber(w.totalVolume)} ${safeWorkoutUnit}</p>
+                      <p class="text-lg font-extrabold text-emerald-400 tabular-nums">${formatNumber(workoutVolumeInUnit(w))} ${safeWorkoutUnit}</p>
                       <p class="text-xs text-slate-400 tabular-nums">${formatNumber(w.totalSets)} sets · ${formatNumber(w.totalReps)} reps</p>
                     </div>
                     <div class="flex items-center gap-1.5">
@@ -1639,7 +1714,9 @@
 
       // Analytics Rendering
       function renderAnalytics() {
-        const totalVol = workouts.reduce((s, w) => s + (w.totalVolume || 0), 0);
+        // kg and lbs workouts are converted to the current unit before adding up
+        const volumeById = new Map(workouts.map((w) => [w.id, workoutVolumeInUnit(w)]));
+        const totalVol = workouts.reduce((s, w) => s + volumeById.get(w.id), 0);
         const totalSets = workouts.reduce((s, w) => s + (w.totalSets || 0), 0);
         const avgVol = workouts.length ? totalVol / workouts.length : 0;
 
@@ -1661,8 +1738,12 @@
           .slice(-12);
 
         const trendLabels = recent.map((w) => w.date.slice(5));
-        const trendData = recent.map((w) => Math.round(w.totalVolume || 0));
+        const trendData = recent.map((w) => Math.round(volumeById.get(w.id)));
 
+        if (!window.Chart) {
+          renderPRTable();
+          return;
+        }
         if (trendChart) trendChart.destroy();
         const trendCtx = document.getElementById('volumeTrendChart').getContext('2d');
         trendChart = new Chart(trendCtx, {
@@ -1703,16 +1784,14 @@
         });
 
         // 2. Volume by Muscle Group
-        const muscleMap = {};
-        MUSCLE_GROUPS.forEach((m) => (muscleMap[m] = 0));
+        const muscleMap = new Map(MUSCLE_GROUPS.map((m) => [m, 0]));
         workouts.forEach((w) => {
           w.exercises.forEach((ex) => {
-            const exVol = ex.sets.reduce((sum, s) => sum + (s.weight || 0) * (s.reps || 0), 0);
-            muscleMap[ex.muscle] = (muscleMap[ex.muscle] || 0) + exVol;
+            muscleMap.set(ex.muscle, (muscleMap.get(ex.muscle) || 0) + exerciseVolumeInUnit(ex, w.unit));
           });
         });
 
-        const activeMuscles = Object.entries(muscleMap).filter(([, v]) => v > 0);
+        const activeMuscles = [...muscleMap.entries()].filter(([, v]) => v > 0);
         if (muscleChart) muscleChart.destroy();
         const muscleCtx = document.getElementById('muscleVolumeChart').getContext('2d');
         muscleChart = new Chart(muscleCtx, {
@@ -1749,13 +1828,13 @@
       }
 
       function renderPRTable() {
-        const prMap = {};
+        const prMap = new Map(); // a Map, so names like "__proto__" are just names
         workouts.forEach((w) => {
           w.exercises.forEach((ex) => {
             const key = ex.name.trim().toLowerCase();
             const isBw = Boolean(ex.isBodyweight);
-            if (!prMap[key]) {
-              prMap[key] = {
+            if (!prMap.has(key)) {
+              prMap.set(key, {
                 name: ex.name.trim(),
                 muscle: ex.muscle,
                 isBodyweight: isBw,
@@ -1765,11 +1844,11 @@
                 totalSets: 0,
                 totalReps: 0,
                 totalVolume: 0
-              };
+              });
             }
-            const rec = prMap[key];
+            const rec = prMap.get(key);
             ex.sets.forEach((s) => {
-              const wt = s.weight || 0;
+              const wt = ex.isBodyweight ? 0 : convertWeight(s.weight || 0, w.unit);
               const rp = s.reps || 0;
               const sv = wt * rp;
               if (wt > rec.maxWeight) rec.maxWeight = wt;
@@ -1783,7 +1862,7 @@
         });
 
         const filter = document.getElementById('prSearch').value.trim().toLowerCase();
-        const rows = Object.values(prMap)
+        const rows = [...prMap.values()]
           .filter((r) => !filter || r.name.toLowerCase().includes(filter) || r.muscle.toLowerCase().includes(filter))
           .sort((a, b) => b.totalVolume - a.totalVolume);
 
@@ -1879,7 +1958,7 @@
 
         workouts = [...samples, ...workouts].slice(0, MAX_WORKOUTS);
         workouts.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-        saveStorage();
+        saveStorage('workouts');
         updateHistoryBadge();
         if (activeTab === 'history') renderHistory();
         if (activeTab === 'analytics') renderAnalytics();
@@ -1889,7 +1968,7 @@
       // Event Listeners
       document.getElementById('unitLbsBtn').addEventListener('click', () => {
         unit = 'lbs';
-        saveStorage();
+        saveStorage('unit');
         renderUnitToggle();
         renderCardio();
         renderSession();
@@ -1899,7 +1978,7 @@
 
       document.getElementById('unitKgBtn').addEventListener('click', () => {
         unit = 'kg';
-        saveStorage();
+        saveStorage('unit');
         renderUnitToggle();
         renderCardio();
         renderSession();
@@ -2057,7 +2136,7 @@
         if (btn.dataset.action === 'delete-workout') {
           openConfirm('Delete workout?', 'This workout will be permanently removed from your history.', () => {
             workouts = workouts.filter((w) => w.id !== id);
-            saveStorage();
+            saveStorage('workouts');
             updateHistoryBadge();
             renderHistory();
             showToast('Workout deleted');
@@ -2073,7 +2152,12 @@
             name: ex.name,
             muscle: ex.muscle,
             isBodyweight: Boolean(ex.isBodyweight),
-            sets: ex.sets.map((s) => ({ id: uid(), weight: s.weight, reps: s.reps, done: false }))
+            sets: ex.sets.map((s) => ({
+              id: uid(),
+              weight: ex.isBodyweight ? '' : displayWeight(s.weight, w.unit),
+              reps: String(s.reps),
+              done: false
+            }))
           }));
           renderSession();
           switchTab('log');
@@ -2111,29 +2195,41 @@
         }
         const reader = new FileReader();
         reader.onload = () => {
+          // Read everything into temporaries first; nothing is replaced until you confirm
+          let parsed;
           try {
-            const parsed = JSON.parse(reader.result);
-            const rawWorkouts = Array.isArray(parsed) ? parsed : parsed && parsed.workouts;
-            if (!Array.isArray(rawWorkouts)) throw new Error('Invalid format');
+            parsed = JSON.parse(reader.result);
+          } catch (err) {
+            showToast('Could not read JSON file.', true);
+            return;
+          }
+          const rawWorkouts = Array.isArray(parsed) ? parsed : parsed && parsed.workouts;
+          if (!Array.isArray(rawWorkouts)) {
+            showToast('Import failed: this file has no workouts list.', true);
+            return;
+          }
+          const isFullExport = parsed && !Array.isArray(parsed) && typeof parsed === 'object';
+          const next = { unit, dailyGoals, dailyLogs, cardioLogs };
+          if (isFullExport) {
+            if (parsed.unit !== undefined) next.unit = sanitizeUnit(parsed.unit, ['lbs', 'kg'], unit);
+            if (Array.isArray(parsed.dailyGoals)) next.dailyGoals = sanitizeDailyGoals(parsed.dailyGoals);
+            if (parsed.dailyLogs && typeof parsed.dailyLogs === 'object') next.dailyLogs = sanitizeDailyLogs(parsed.dailyLogs);
+            if (Array.isArray(parsed.cardioLogs)) next.cardioLogs = sanitizeCardioLogs(parsed.cardioLogs, next.unit);
+          }
+          const nextWorkouts = sanitizeWorkouts(rawWorkouts, next.unit);
+          nextWorkouts.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
 
-            if (parsed && !Array.isArray(parsed) && typeof parsed === 'object') {
-              if (parsed.unit !== undefined) {
-                unit = sanitizeUnit(parsed.unit, ['lbs', 'kg'], unit);
-              }
-              if (Array.isArray(parsed.dailyGoals)) {
-                dailyGoals = sanitizeDailyGoals(parsed.dailyGoals);
-              }
-              if (parsed.dailyLogs && typeof parsed.dailyLogs === 'object') {
-                dailyLogs = sanitizeDailyLogs(parsed.dailyLogs);
-              }
-              if (Array.isArray(parsed.cardioLogs)) {
-                cardioLogs = sanitizeCardioLogs(parsed.cardioLogs);
-              }
-            }
+          if (rawWorkouts.length > 0 && nextWorkouts.length === 0) {
+            showToast('Import failed: no valid workouts found in this file. Nothing was changed.', true);
+            return;
+          }
 
-            workouts = sanitizeWorkouts(rawWorkouts);
-            workouts.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
-
+          const commit = () => {
+            unit = next.unit;
+            dailyGoals = next.dailyGoals;
+            dailyLogs = next.dailyLogs;
+            cardioLogs = next.cardioLogs;
+            workouts = nextWorkouts;
             saveStorage();
             renderUnitToggle();
             updateHistoryBadge();
@@ -2143,9 +2239,15 @@
             if (activeTab === 'history') renderHistory();
             if (activeTab === 'analytics') renderAnalytics();
             showToast(`Imported ${formatNumber(workouts.length)} workouts`);
-          } catch (err) {
-            showToast('Could not read JSON file.', true);
-          }
+          };
+          const plural = (n) => `${formatNumber(n)} workout${n === 1 ? '' : 's'}`;
+          openConfirm(
+            'Replace your data?',
+            `Replace your ${plural(workouts.length)} with ${plural(nextWorkouts.length)} from this file?` +
+              (isFullExport ? ' Daily goals and cardio in the file replace yours too.' : '') +
+              ' Tip: Export first if you want a backup.',
+            commit
+          );
         };
         reader.readAsText(file);
         e.target.value = '';
@@ -2159,16 +2261,21 @@
       });
 
       // Daily Bodyweight Goals Logic
+      // "Push-Ups", "push ups" and "pushup" all become "pushup"
+      function goalMatchKey(name) {
+        return normalizeExName(name).replace(/[-\s]+/g, '').replace(/s$/, '');
+      }
+
       function getGoalRepsForToday(goal) {
         const today = todayISO();
         const quickReps = (dailyLogs[today] && dailyLogs[today][goal.id]) || 0;
-        const goalKey = goal.name.trim().toLowerCase().replace(/[-\s]+/g, '');
+        const goalKey = goalMatchKey(goal.name);
         let workoutReps = 0;
         workouts.forEach((w) => {
           if (w.date !== today) return;
           w.exercises.forEach((ex) => {
-            const exKey = ex.name.trim().toLowerCase().replace(/[-\s]+/g, '');
-            if (exKey === goalKey || exKey.includes(goalKey) || goalKey.includes(exKey)) {
+            // exact name match, bodyweight sets only (weighted "Squats" don't count toward "Bodyweight Squats")
+            if (ex.isBodyweight && goalMatchKey(ex.name) === goalKey) {
               ex.sets.forEach((s) => {
                 workoutReps += Math.max(0, parseInt(s.reps, 10) || 0);
               });
@@ -2303,7 +2410,7 @@
           dailyGoals.push({ id: 'goal_' + uid(), name: sanitizeText(d.name, 80), target });
         });
         goalDrafts = [];
-        saveStorage();
+        saveStorage('goals');
         renderGoalDrafts();
         renderDailyGoals();
         showToast(`Added ${valid.length} daily goal${valid.length > 1 ? 's' : ''}`);
@@ -2341,7 +2448,7 @@
           const target = sanitizeNumber(draft.target, { min: 1, max: 100000, integer: true, fallback: 100 });
           dailyGoals.push({ id: 'goal_' + uid(), name: cleanName, target });
           goalDrafts = goalDrafts.filter((d) => d.id !== draftId);
-          saveStorage();
+          saveStorage('goals');
           renderGoalDrafts();
           renderDailyGoals();
           showToast(`Added daily goal: ${cleanName} (${formatNumber(target)}/day)`);
@@ -2362,7 +2469,7 @@
           if (reps <= 0) return;
           if (!dailyLogs[today]) dailyLogs[today] = Object.create(null);
           dailyLogs[today][goalId] = (dailyLogs[today][goalId] || 0) + reps;
-          saveStorage();
+          saveStorage('logs');
           renderDailyGoals();
         } else if (action === 'add-custom') {
           const goalCard = btn.closest('[data-goal-id]');
@@ -2372,12 +2479,12 @@
           if (!dailyLogs[today]) dailyLogs[today] = Object.create(null);
           dailyLogs[today][goalId] = (dailyLogs[today][goalId] || 0) + reps;
           input.value = '';
-          saveStorage();
+          saveStorage('logs');
           renderDailyGoals();
         } else if (action === 'reset-today') {
           if (dailyLogs[today]) {
             delete dailyLogs[today][goalId];
-            saveStorage();
+            saveStorage('logs');
             renderDailyGoals();
           }
         } else if (action === 'delete-goal') {
@@ -2387,7 +2494,7 @@
             `Remove "${goal ? goal.name : 'this goal'}" from your Daily Bodyweight Goals?`,
             () => {
               dailyGoals = dailyGoals.filter((g) => g.id !== goalId);
-              saveStorage();
+              saveStorage('goals');
               renderDailyGoals();
               showToast('Daily goal removed');
             }
@@ -2458,7 +2565,7 @@
         });
         if (cardioLogs.length > MAX_CARDIO) cardioLogs = cardioLogs.slice(0, MAX_CARDIO);
         valEl.value = '';
-        saveStorage();
+        saveStorage('cardio');
         renderCardio();
         showToast(`Logged ${val} ${metric === 'distance' ? distUnit : 'min'} cardio`);
       }
@@ -2475,7 +2582,7 @@
         if (!btn) return;
         const id = btn.dataset.cardioDelete;
         cardioLogs = cardioLogs.filter((c) => c.id !== id);
-        saveStorage();
+        saveStorage('cardio');
         renderCardio();
         showToast('Cardio entry removed');
       });
@@ -2541,6 +2648,7 @@
       if (!restoreDraft()) initBlankSession();
       switchTab('log');
       document.getElementById('appVersion').textContent = `IronLog v${APP_VERSION}`;
+      if (storageProblem) showToast('Some saved data could not be read. A backup copy was kept in this browser.', true);
 
       // Offline support + updates (needs http(s); skipped when opened as a local file)
       if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
