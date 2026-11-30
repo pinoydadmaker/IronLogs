@@ -984,25 +984,56 @@
         }
       }
 
-      function playBeeps() {
+      // Boxing ring bell: one metallic strike = inharmonic partials that ring out,
+      // plus a short noise "clang" for the hammer hitting the bell
+      const BELL_PARTIALS = [
+        [1, 1.0, 1.6], [2.0, 0.55, 1.2], [2.76, 0.45, 1.0], [3.9, 0.3, 0.7], [5.4, 0.22, 0.5], [7.1, 0.12, 0.35]
+      ];
+
+      function strikeBell(ctx, out, when, base = 640) {
+        BELL_PARTIALS.forEach(([ratio, level, decay]) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = base * ratio;
+          g.gain.setValueAtTime(0.0001, when);
+          g.gain.exponentialRampToValueAtTime(level, when + 0.004);
+          g.gain.exponentialRampToValueAtTime(0.0001, when + decay);
+          osc.connect(g).connect(out);
+          osc.start(when);
+          osc.stop(when + decay + 0.05);
+        });
+        const len = Math.floor(ctx.sampleRate * 0.04);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+        const noise = ctx.createBufferSource();
+        noise.buffer = buf;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 2500;
+        const ng = ctx.createGain();
+        ng.gain.value = 0.35;
+        noise.connect(hp).connect(ng).connect(out);
+        noise.start(when);
+      }
+
+      // "Ding-ding-ding" like the end of a boxing round
+      function playBoxingBell(ctx, start = ctx.currentTime + 0.02) {
+        const master = ctx.createGain();
+        master.gain.value = 0.32;
+        master.connect(ctx.destination);
+        [0, 0.32, 0.64].forEach((offset) => strikeBell(ctx, master, start + offset));
+        return start + 0.64 + 1.7;
+      }
+
+      function playRestOverSound() {
         const ctx = rest.audioCtx;
         if (!ctx) return;
         try {
-          [0, 0.25, 0.5].forEach((offset, i) => {
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.value = i === 2 ? 1320 : 880;
-            const t = ctx.currentTime + offset;
-            gain.gain.setValueAtTime(0.0001, t);
-            gain.gain.exponentialRampToValueAtTime(0.35, t + 0.02);
-            gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-            osc.connect(gain).connect(ctx.destination);
-            osc.start(t);
-            osc.stop(t + 0.2);
-          });
+          playBoxingBell(ctx);
         } catch (e) {
-          // ignore
+          // sound is optional
         }
       }
 
@@ -1047,7 +1078,7 @@
 
       function finishRest() {
         stopRest();
-        playBeeps();
+        playRestOverSound();
         if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 300]);
         showToast('Rest over — time for your next set 💪');
       }

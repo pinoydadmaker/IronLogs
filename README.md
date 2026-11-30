@@ -5,7 +5,7 @@ personal workout logs
 - Log workouts (sets, reps, weight or bodyweight), daily bodyweight goals and cardio
 - History, session volume trends, volume by muscle group and personal records
 - **Last time hints**: each exercise shows what you did the last time you logged it; the weight/reps boxes are pre-hinted with those numbers, and **Use last** copies all of last time's sets
-- **Rest timer**: starts automatically when you tick a set as done (or tap **Start**), with 1:00 / 1:30 / 2:00 / 3:00 presets, ±15s, a beep and a vibration when rest is over
+- **Rest timer**: starts automatically when you tick a set as done (or tap **Start**), with 1:00 / 1:30 / 2:00 / 3:00 presets, ±15s, a boxing-bell "ding-ding-ding" and a vibration when rest is over
 - **Works offline / installable**: after the first visit the app loads with no internet connection and can be added to your home screen
 - All data is stored in your browser; use **Export** for backups
 
