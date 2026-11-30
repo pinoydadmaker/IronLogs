@@ -54,8 +54,10 @@
       margin: 0;
     }
   </style>
-  <!-- Built from src/input.css with Tailwind (see README: "Changing styles") -->
-  <link rel="stylesheet" href="styles.css" />
+  <!-- Built from src/input.css with Tailwind (see README: "Changing styles").
+       APP VERSION: the ?v= number below is the app version. When releasing a change, bump it
+       together with VERSION in sw.js (same number). -->
+  <link id="appStyles" rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
   <!-- Top Bar -->
@@ -328,6 +330,7 @@
           </div>
           <div class="relative h-72">
             <canvas id="volumeTrendChart"></canvas>
+            <button type="button" data-chart-retry class="absolute inset-0 hidden w-full items-center justify-center rounded-xl border border-dashed border-slate-700 text-sm text-slate-400 transition hover:text-slate-200">Charts couldn't load — tap to retry</button>
           </div>
         </div>
 
@@ -338,6 +341,7 @@
           </div>
           <div class="relative h-72">
             <canvas id="muscleVolumeChart"></canvas>
+            <button type="button" data-chart-retry class="absolute inset-0 hidden w-full items-center justify-center rounded-xl border border-dashed border-slate-700 text-sm text-slate-400 transition hover:text-slate-200">Charts couldn't load — tap to retry</button>
           </div>
         </div>
       </div>
@@ -433,8 +437,9 @@
 
   <script>
     (function () {
-      // App version shown at the bottom of the page. Keep it equal to VERSION in sw.js.
-      const APP_VERSION = '4';
+      // App version = the ?v= number on the styles.css link in <head> (keep it equal to VERSION in sw.js).
+      // Versioned file URLs mean a new page never gets an old cached styles.css / chart file.
+      const APP_VERSION = (document.getElementById('appStyles').getAttribute('href').match(/[?&]v=([^&]+)/) || [])[1] || '';
 
       const STORAGE_KEY = 'ironlog_workouts_v1';
       const UNIT_KEY = 'ironlog_unit_v1';
@@ -443,6 +448,7 @@
       const CARDIO_KEY = 'ironlog_cardio_v1';
       const REST_KEY = 'ironlog_rest_v1';
       const DRAFT_KEY = 'ironlog_draft_v1'; // in-progress workout, so it survives the app being closed
+      const REST_RUNNING_KEY = 'ironlog_rest_running_v1'; // end time of a rest that is counting down
       const LB_PER_KG = 2.20462;
 
       // Security & capacity limits
@@ -919,10 +925,17 @@
         return Math.round(converted * 2) / 2;
       }
 
+      // Same, without rounding (for adding up volumes; round only when showing the total)
+      function convertWeightExact(weight, fromUnit) {
+        const w = Number(weight) || 0;
+        if (!fromUnit || fromUnit === unit) return w;
+        return fromUnit === 'lbs' ? w / LB_PER_KG : w * LB_PER_KG;
+      }
+
       // Volume of a saved exercise / workout in the CURRENT unit (stored data is never changed)
       function exerciseVolumeInUnit(ex, fromUnit) {
         if (ex.isBodyweight) return 0;
-        return ex.sets.reduce((sum, s) => sum + convertWeight(s.weight || 0, fromUnit) * (s.reps || 0), 0);
+        return ex.sets.reduce((sum, s) => sum + convertWeightExact(s.weight || 0, fromUnit) * (s.reps || 0), 0);
       }
 
       // A saved set's weight for display in the current unit (unchanged when units match)
@@ -1169,16 +1182,51 @@
         document.title = `${formatClock(remaining)} rest · IronLog`;
       }
 
-      function startRest(seconds = rest.duration) {
-        primeAudio();
-        rest.total = seconds;
-        rest.endsAt = Date.now() + seconds * 1000;
+      // A running rest is saved too, so it survives iOS closing the app or an update reload
+      function saveRunningRest() {
+        try {
+          if (rest.endsAt) localStorage.setItem(REST_RUNNING_KEY, JSON.stringify({ endsAt: rest.endsAt, total: rest.total }));
+          else localStorage.removeItem(REST_RUNNING_KEY);
+        } catch (e) {
+          // non-critical
+        }
+      }
+
+      // On launch: continue a rest that is still running; one that ended while closed is just cleared (no bell)
+      function restoreRunningRest() {
+        let saved = null;
+        try {
+          saved = JSON.parse(localStorage.getItem(REST_RUNNING_KEY) || 'null');
+        } catch (e) {
+          // ignore
+        }
+        const endsAt = saved && Number(saved.endsAt);
+        const now = Date.now();
+        if (!endsAt || !Number.isFinite(endsAt) || endsAt <= now || endsAt - now > 3600 * 1000) {
+          saveRunningRest();
+          return;
+        }
+        rest.total = sanitizeNumber(saved.total, { min: 1, max: 3600, fallback: Math.ceil((endsAt - now) / 1000) });
+        showRestBar(endsAt);
+        // the bell needs one tap first (browser audio rules), so unlock it on the next touch
+        document.addEventListener('pointerdown', primeAudio, { once: true, capture: true });
+      }
+
+      function showRestBar(endsAt) {
+        rest.endsAt = endsAt;
         document.getElementById('restLabel').textContent = 'Resting';
         document.getElementById('restBar').classList.remove('hidden');
         positionToast();
         clearInterval(rest.tick);
         rest.tick = setInterval(updateRestBar, 250);
         updateRestBar();
+      }
+
+      function startRest(seconds = rest.duration) {
+        primeAudio();
+        rest.total = seconds;
+        showRestBar(Date.now() + seconds * 1000);
+        saveRunningRest();
       }
 
       function adjustRest(deltaSec) {
@@ -1189,6 +1237,7 @@
         }
         rest.endsAt += deltaSec * 1000;
         rest.total = Math.max(rest.total + deltaSec, 1);
+        saveRunningRest();
         updateRestBar();
       }
 
@@ -1196,6 +1245,7 @@
         clearInterval(rest.tick);
         rest.tick = null;
         rest.endsAt = 0;
+        saveRunningRest();
         document.getElementById('restBar').classList.add('hidden');
         positionToast();
         document.title = rest.baseTitle;
@@ -1345,6 +1395,7 @@
             DRAFT_KEY,
             JSON.stringify({
               savedAt: Date.now(),
+              unit, // weights below are in this unit
               title: document.getElementById('workoutTitle').value,
               date: dateValue,
               dateIsAuto: dateValue === autoDate,
@@ -1422,13 +1473,45 @@
         lastAutoTitle = draftField(d.lastAutoTitle, 120);
         renderTypeButtons();
         document.getElementById('workoutTitle').value = draftField(d.title, 120);
-        const date = typeof d.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.date) ? sanitizeDate(d.date) : todayISO();
+        const today = todayISO();
+        let date = typeof d.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.date) ? sanitizeDate(d.date) : today;
+        // a date we filled in automatically on an earlier day moves to today; a date you picked stays
+        if (d.dateIsAuto && date < today) date = today;
         document.getElementById('workoutDate').value = date;
         autoDate = d.dateIsAuto ? date : '';
         document.getElementById('workoutNotes').value = draftField(d.notes, 500);
         sessionExercises = exercises;
+        // weights were typed in the unit that was active then
+        const draftUnit = sanitizeUnit(d.unit, ['lbs', 'kg'], unit);
+        if (draftUnit !== unit) convertSessionWeights(draftUnit);
         renderSession();
+        showToast(!d.dateIsAuto && date < today ? `Restored your unsaved workout (dated ${formatShortDate(date)})` : 'Restored your unsaved workout');
         return true;
+      }
+
+      // Convert weights typed into the current session from another unit to the current one
+      function convertSessionWeights(fromUnit) {
+        if (!fromUnit || fromUnit === unit) return;
+        sessionExercises.forEach((ex) => {
+          ex.sets.forEach((s) => {
+            const w = parseFloat(s.weight);
+            if (s.weight !== '' && Number.isFinite(w)) s.weight = formatWeight(convertWeight(w, fromUnit));
+          });
+        });
+      }
+
+      // lbs <-> kg: everything is re-shown in the new unit; weights already typed in are converted
+      function setUnit(nextUnit) {
+        if (nextUnit === unit) return;
+        const previous = unit;
+        unit = nextUnit;
+        convertSessionWeights(previous);
+        saveStorage('unit');
+        renderUnitToggle();
+        renderCardio();
+        renderSession();
+        if (activeTab === 'history') renderHistory();
+        if (activeTab === 'analytics') renderAnalytics();
       }
 
       function updateLiveSummary() {
@@ -1748,7 +1831,7 @@
         if (!chartJsPromise) {
           chartJsPromise = new Promise((resolve, reject) => {
             const script = document.createElement('script');
-            script.src = 'vendor/chart.umd.js';
+            script.src = `vendor/chart.umd.js?v=${encodeURIComponent(APP_VERSION)}`;
             script.onload = () => (window.Chart ? resolve(window.Chart) : reject(new Error('Chart.js missing')));
             script.onerror = () => {
               chartJsPromise = null; // allow a retry next time
@@ -1761,6 +1844,14 @@
         return chartJsPromise;
       }
       let analyticsRenderId = 0;
+
+      // Shown in the chart cards when Chart.js couldn't be loaded (e.g. offline before it was cached)
+      function showChartRetry(show) {
+        document.querySelectorAll('[data-chart-retry]').forEach((btn) => {
+          btn.classList.toggle('hidden', !show);
+          btn.classList.toggle('flex', show);
+        });
+      }
 
       // Analytics Rendering
       function renderAnalytics() {
@@ -1792,6 +1883,7 @@
         const trendData = recent.map((w) => Math.round(volumeById.get(w.id)));
 
         renderPRTable();
+        showChartRetry(false);
         if (window.Chart) {
           drawCharts();
         } else {
@@ -1800,7 +1892,9 @@
               // skip if the tab was re-rendered or left while Chart.js was loading
               if (renderId === analyticsRenderId && activeTab === 'analytics') drawCharts();
             })
-            .catch(() => {});
+            .catch(() => {
+              if (renderId === analyticsRenderId) showChartRetry(true);
+            });
         }
 
         function drawCharts() {
@@ -1907,9 +2001,9 @@
             }
             const rec = prMap.get(key);
             ex.sets.forEach((s) => {
-              const wt = ex.isBodyweight ? 0 : convertWeight(s.weight || 0, w.unit);
+              const wt = ex.isBodyweight ? 0 : convertWeight(s.weight || 0, w.unit); // rounded like the hints, for display
               const rp = s.reps || 0;
-              const sv = wt * rp;
+              const sv = (ex.isBodyweight ? 0 : convertWeightExact(s.weight || 0, w.unit)) * rp;
               if (wt > rec.maxWeight) rec.maxWeight = wt;
               if (sv > rec.bestSetVol) rec.bestSetVol = sv;
               if (rp > rec.bestSetReps) rec.bestSetReps = rp;
@@ -1938,7 +2032,7 @@
               <tr class="hover:bg-slate-800/40">
                 <td class="py-2.5 pr-3 font-semibold text-white">${escapeHtml(r.name)}</td>
                 <td class="px-3 py-2.5"><span class="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300">${escapeHtml(r.muscle)}</span></td>
-                <td class="px-3 py-2.5 text-right text-slate-200">${r.isBodyweight && r.maxWeight === 0 ? '<span class="text-amber-300 font-semibold">BW</span>' : `${formatNumber(r.maxWeight)} ${safeUnit}`}</td>
+                <td class="px-3 py-2.5 text-right text-slate-200">${r.isBodyweight && r.maxWeight === 0 ? '<span class="text-amber-300 font-semibold">BW</span>' : `${formatWeight(r.maxWeight)} ${safeUnit}`}</td>
                 <td class="px-3 py-2.5 text-right text-slate-200">${r.isBodyweight && r.bestSetVol === 0 ? `${formatNumber(r.bestSetReps)} reps` : `${formatNumber(r.bestSetVol)} ${safeUnit}`}</td>
                 <td class="px-3 py-2.5 text-right text-slate-300">${formatNumber(r.totalSets)}</td>
                 <td class="py-2.5 pl-3 text-right font-bold ${r.isBodyweight && r.totalVolume === 0 ? 'text-amber-300' : 'text-emerald-400'}">${r.isBodyweight && r.totalVolume === 0 ? `${formatNumber(r.totalReps)} reps` : `${formatNumber(r.totalVolume)} ${safeUnit}`}</td>
@@ -2025,25 +2119,8 @@
       }
 
       // Event Listeners
-      document.getElementById('unitLbsBtn').addEventListener('click', () => {
-        unit = 'lbs';
-        saveStorage('unit');
-        renderUnitToggle();
-        renderCardio();
-        renderSession();
-        if (activeTab === 'history') renderHistory();
-        if (activeTab === 'analytics') renderAnalytics();
-      });
-
-      document.getElementById('unitKgBtn').addEventListener('click', () => {
-        unit = 'kg';
-        saveStorage('unit');
-        renderUnitToggle();
-        renderCardio();
-        renderSession();
-        if (activeTab === 'history') renderHistory();
-        if (activeTab === 'analytics') renderAnalytics();
-      });
+      document.getElementById('unitLbsBtn').addEventListener('click', () => setUnit('lbs'));
+      document.getElementById('unitKgBtn').addEventListener('click', () => setUnit('kg'));
 
       document.querySelectorAll('.tab-btn').forEach((btn) => {
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -2159,7 +2236,13 @@
           const s = ex && ex.sets.find((x) => x.id === row.dataset.setId);
           if (s) {
             s.done = !s.done;
-            renderSession();
+            // only the row's look changes (totals don't depend on "done"), so patch it instead of re-rendering
+            const done = s.done;
+            ['border-emerald-500/35', 'bg-emerald-500/5'].forEach((c) => row.classList.toggle(c, done));
+            ['border-slate-800/80', 'bg-slate-950/70'].forEach((c) => row.classList.toggle(c, !done));
+            ['bg-emerald-500/20', 'text-emerald-400'].forEach((c) => btn.classList.toggle(c, done));
+            ['text-slate-500', 'hover:bg-slate-800', 'hover:text-slate-200'].forEach((c) => btn.classList.toggle(c, !done));
+            scheduleDraftSave();
             if (s.done && rest.autoStart) startRest();
           }
         } else if (action === 'use-last') {
@@ -2242,6 +2325,9 @@
 
       // Analytics actions
       document.getElementById('prSearch').addEventListener('input', renderPRTable);
+      document.getElementById('analyticsChartsWrap').addEventListener('click', (e) => {
+        if (e.target.closest('[data-chart-retry]')) renderAnalytics();
+      });
       document.getElementById('goToLogBtn').addEventListener('click', () => switchTab('log'));
       document.getElementById('loadSampleBtnHistory').addEventListener('click', loadSampleWorkouts);
       document.getElementById('loadSampleBtnAnalytics').addEventListener('click', loadSampleWorkouts);
@@ -2300,7 +2386,9 @@
           }
 
           const commit = () => {
+            const previousUnit = unit;
             unit = next.unit;
+            convertSessionWeights(previousUnit); // the in-progress workout follows the imported unit
             dailyGoals = next.dailyGoals;
             dailyLogs = next.dailyLogs;
             cardioLogs = next.cardioLogs;
@@ -2341,22 +2429,25 @@
         return normalizeExName(name).replace(/[-\s]+/g, '').replace(/s$/, '');
       }
 
-      function getGoalRepsForToday(goal) {
-        const today = todayISO();
-        const quickReps = (dailyLogs[today] && dailyLogs[today][goal.id]) || 0;
-        const goalKey = goalMatchKey(goal.name);
-        let workoutReps = 0;
+      // Today's bodyweight reps per exercise name, worked out once per render
+      // (exact name match, bodyweight sets only: weighted "Squats" don't count toward "Bodyweight Squats")
+      function todaysBodyweightReps(today) {
+        const byName = new Map();
         workouts.forEach((w) => {
           if (w.date !== today) return;
           w.exercises.forEach((ex) => {
-            // exact name match, bodyweight sets only (weighted "Squats" don't count toward "Bodyweight Squats")
-            if (ex.isBodyweight && goalMatchKey(ex.name) === goalKey) {
-              ex.sets.forEach((s) => {
-                workoutReps += Math.max(0, parseInt(s.reps, 10) || 0);
-              });
-            }
+            if (!ex.isBodyweight) return;
+            const key = goalMatchKey(ex.name);
+            const reps = ex.sets.reduce((sum, s) => sum + Math.max(0, parseInt(s.reps, 10) || 0), 0);
+            byName.set(key, (byName.get(key) || 0) + reps);
           });
         });
+        return byName;
+      }
+
+      function getGoalRepsForToday(goal, today, repsByName) {
+        const quickReps = (dailyLogs[today] && dailyLogs[today][goal.id]) || 0;
+        const workoutReps = repsByName.get(goalMatchKey(goal.name)) || 0;
         return { quickReps, workoutReps, total: quickReps + workoutReps };
       }
 
@@ -2374,10 +2465,11 @@
           return;
         }
 
+        const repsByName = todaysBodyweightReps(today);
         container.innerHTML = dailyGoals
           .map((goal) => {
             const safeGoalId = escapeHtml(goal.id);
-            const { quickReps, workoutReps, total } = getGoalRepsForToday(goal);
+            const { quickReps, workoutReps, total } = getGoalRepsForToday(goal, today, repsByName);
             const target = Math.max(1, parseInt(goal.target, 10) || 100);
             const pct = Math.min(100, Math.round((total / target) * 100));
             const hit = total >= target;
@@ -2712,6 +2804,7 @@
       loadStorage();
       loadRestSettings();
       renderRestSettings();
+      restoreRunningRest();
       renderUnitToggle();
       updateHistoryBadge();
       renderDailyGoals();
@@ -2747,21 +2840,52 @@
           try {
             const last = Number(sessionStorage.getItem(RELOAD_GUARD_KEY)) || 0;
             if (Date.now() - last < 15000) return; // just reloaded for an update: don't loop
-            sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()));
           } catch (e) {
             // sessionStorage blocked: the in-page flag below still prevents a loop
           }
           reloading = true;
           saveDraftNow();
           showToast('Updated — reloading');
-          setTimeout(() => location.reload(), document.hidden ? 0 : 900);
+          setTimeout(() => {
+            if (rest.endsAt) {
+              // a rest was started during the countdown: wait for it to end
+              reloading = false;
+              setTimeout(applyUpdate, 8000);
+              return;
+            }
+            saveDraftNow();
+            try {
+              sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()));
+            } catch (e) {
+              // ignore
+            }
+            location.reload();
+          }, document.hidden ? 0 : 900);
         };
+
+        // Ask the service worker now in charge which version it is
+        const askWorkerVersion = () =>
+          new Promise((resolve) => {
+            const worker = navigator.serviceWorker.controller;
+            if (!worker || typeof MessageChannel === 'undefined') return resolve(null);
+            const channel = new MessageChannel();
+            const timer = setTimeout(() => resolve(null), 3000);
+            channel.port1.onmessage = (e) => {
+              clearTimeout(timer);
+              resolve(e.data && e.data.version != null ? String(e.data.version) : null);
+            };
+            worker.postMessage({ type: 'GET_VERSION' }, [channel.port2]);
+          });
 
         navigator.serviceWorker.addEventListener('controllerchange', () => {
           // The first install also fires this; only a replaced version needs a reload.
           if (!hadController) return;
-          updatePending = true;
-          applyUpdate();
+          askWorkerVersion().then((workerVersion) => {
+            // This page already is the new version (it came straight from the network): no reload
+            if (workerVersion === APP_VERSION) return;
+            updatePending = true;
+            applyUpdate();
+          });
         });
 
         // Registered once the page has loaded, so the offline download doesn't slow the first visit

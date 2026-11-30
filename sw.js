@@ -1,9 +1,9 @@
 // IronLog service worker: makes the app work offline and keeps it up to date.
 //
-// RELEASING A CHANGE: bump VERSION below AND `APP_VERSION` near the top of the
-// <script> in index.html to the same number. Phones pick the new version up the
-// next time the app is opened or brought back to the foreground.
-const VERSION = '4';
+// RELEASING A CHANGE: bump VERSION below AND the `?v=` number on the styles.css
+// <link> in index.html (the app version) to the same number. Phones pick the new
+// version up the next time the app is opened or brought back to the foreground.
+const VERSION = '5';
 const CACHE_VERSION = 'ironlog-v' + VERSION;
 
 const INDEX_URL = new URL('./index.html', self.location).href;
@@ -12,11 +12,13 @@ const NAV_TIMEOUT_MS = 3000;
 
 // Everything the app needs, all served from this site (no CDNs).
 // Add new files here when you add them to the repo.
+// styles.css and the chart file are requested with ?v=<version> so a new page always
+// gets matching files. The font never changes (if you replace it, give it a new file name).
 const APP_SHELL = [
   './index.html',
-  './styles.css',
+  './styles.css?v=' + VERSION,
   './fonts/inter-latin-wght-normal.woff2',
-  './vendor/chart.umd.js',
+  './vendor/chart.umd.js?v=' + VERSION,
   './manifest.webmanifest',
   './icons/logo-96.png',
   './icons/icon-maskable-512.png',
@@ -45,6 +47,13 @@ self.addEventListener('activate', (event) => {
       await self.clients.claim();
     })()
   );
+});
+
+// The page asks which version is in charge, to know whether it needs to reload
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'GET_VERSION' && event.ports && event.ports[0]) {
+    event.ports[0].postMessage({ version: VERSION });
+  }
 });
 
 function isHtml(res) {

@@ -22,9 +22,9 @@ Offline mode needs the app served over `https://` (it won't work by opening `ind
 When you change the app's files, bump the version number in **two** places (use the same number in both):
 
 - `VERSION` at the top of `sw.js`
-- `APP_VERSION` near the top of the `<script>` in `index.html`
+- the `?v=` number on the `styles.css` link in the `<head>` of `index.html` (e.g. `styles.css?v=5`); the page reads its version from there
 
-Phones pick the new version up the next time the app is opened or brought back to the foreground (a short "Updated — reloading" message appears, and a workout in progress is kept). The version you're running is shown in small text at the bottom of the page (e.g. "IronLog v4").
+Phones pick the new version up the next time the app is opened or brought back to the foreground (a short "Updated — reloading" message appears, and a workout in progress is kept). The version you're running is shown in small text at the bottom of the page (e.g. "IronLog v5").
 
 ## Changing styles (Tailwind)
 The page is styled with [Tailwind CSS](https://tailwindcss.com) classes, but there is no Tailwind script in the page any more: the CSS is pre-built into `styles.css` (much faster on a phone). `styles.css` only contains the classes that appear in `index.html`, so **if you add a Tailwind class that isn't used anywhere yet, rebuild it** (needs [Node.js](https://nodejs.org)):
