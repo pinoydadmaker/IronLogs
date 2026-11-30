@@ -7,7 +7,7 @@
   <title>IronLog — Workout &amp; Volume Tracker</title>
   <meta name="theme-color" content="#020617" />
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="icons/icon-192.png" type="image/png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -63,9 +63,7 @@
   <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
     <div class="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
       <div class="flex items-center gap-2.5">
-        <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
-          <i data-lucide="dumbbell" class="h-5 w-5"></i>
-        </div>
+        <img src="icons/logo-96.png" alt="IronLog logo" width="36" height="36" class="h-9 w-9 shrink-0" />
         <div>
           <h1 class="text-base font-bold tracking-tight text-white sm:text-lg">IronLog</h1>
           <p class="hidden text-xs text-slate-400 sm:block">Workout &amp; Volume Tracker</p>
@@ -192,13 +190,13 @@
         <div class="flex flex-wrap items-center justify-between gap-2 pb-3">
           <h2 class="text-sm font-semibold text-slate-200">Session Details</h2>
           <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-xs text-slate-400">Workout type:</span>
-            <button data-template="push" type="button" class="template-btn rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">Push</button>
-            <button data-template="pull" type="button" class="template-btn rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">Pull</button>
-            <button data-template="legs" type="button" class="template-btn rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">Legs</button>
-            <button data-template="upper" type="button" class="template-btn rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">Upper</button>
-            <button data-template="fullbody" type="button" class="template-btn rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">Full Body</button>
-            <button data-template="arms" type="button" class="template-btn rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">Arms</button>
+            <span class="text-xs text-slate-400">Workout type <span class="text-slate-500">(pick one or more)</span>:</span>
+            <button aria-pressed="false" data-template="push" type="button" class="template-btn rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">Push</button>
+            <button aria-pressed="false" data-template="pull" type="button" class="template-btn rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">Pull</button>
+            <button aria-pressed="false" data-template="legs" type="button" class="template-btn rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">Legs</button>
+            <button aria-pressed="false" data-template="upper" type="button" class="template-btn rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">Upper</button>
+            <button aria-pressed="false" data-template="fullbody" type="button" class="template-btn rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">Full Body</button>
+            <button aria-pressed="false" data-template="arms" type="button" class="template-btn rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">Arms</button>
           </div>
         </div>
 
@@ -1099,6 +1097,9 @@
       }
 
       function initBlankSession() {
+        selectedTypes = [];
+        lastAutoTitle = '';
+        renderTypeButtons();
         document.getElementById('workoutTitle').value = '';
         document.getElementById('workoutDate').value = todayISO();
         document.getElementById('workoutNotes').value = '';
@@ -1106,25 +1107,57 @@
         renderSession();
       }
 
-      function loadTemplate(key) {
-        const splitNames = {
-          push: { title: 'Push Day', muscle: 'Chest' },
-          pull: { title: 'Pull Day', muscle: 'Back' },
-          legs: { title: 'Leg Day', muscle: 'Legs' },
-          upper: { title: 'Upper Body', muscle: 'Chest' },
-          fullbody: { title: 'Full Body', muscle: 'Full Body' },
-          arms: { title: 'Arms Day', muscle: 'Arms' }
-        };
-        const chosen = splitNames[key];
+      // Workout types: several can be picked (e.g. Push + Legs)
+      const WORKOUT_TYPES = {
+        push: { title: 'Push Day', label: 'Push', muscle: 'Chest' },
+        pull: { title: 'Pull Day', label: 'Pull', muscle: 'Back' },
+        legs: { title: 'Leg Day', label: 'Legs', muscle: 'Legs' },
+        upper: { title: 'Upper Body', label: 'Upper Body', muscle: 'Chest' },
+        fullbody: { title: 'Full Body', label: 'Full Body', muscle: 'Full Body' },
+        arms: { title: 'Arms Day', label: 'Arms', muscle: 'Arms' }
+      };
+      let selectedTypes = [];
+      let lastAutoTitle = '';
+
+      function buildTypeTitle() {
+        if (selectedTypes.length === 0) return '';
+        if (selectedTypes.length === 1) return WORKOUT_TYPES[selectedTypes[0]].title;
+        return selectedTypes.map((k) => WORKOUT_TYPES[k].label).join(' + ');
+      }
+
+      function renderTypeButtons() {
+        document.querySelectorAll('.template-btn').forEach((btn) => {
+          const on = selectedTypes.includes(btn.dataset.template);
+          btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+          btn.className = `template-btn rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+            on
+              ? 'border-emerald-500/60 bg-emerald-500/15 font-semibold text-emerald-300'
+              : 'border-slate-700 bg-slate-800/80 text-slate-200 hover:border-emerald-500/50 hover:text-emerald-300'
+          }`;
+        });
+      }
+
+      function toggleWorkoutType(key) {
+        const chosen = WORKOUT_TYPES[key];
         if (!chosen) return;
-        document.getElementById('workoutTitle').value = chosen.title;
-        document.getElementById('workoutDate').value = todayISO();
-        const isSingleBlank = sessionExercises.length === 1 && !sessionExercises[0].name.trim() && sessionExercises[0].sets.every((s) => !s.weight && !s.reps);
-        if (isSingleBlank) {
-          sessionExercises = [createBlankExercise('', chosen.muscle)];
+        const next = selectedTypes.includes(key) ? selectedTypes.filter((k) => k !== key) : [...selectedTypes, key];
+        selectedTypes = Object.keys(WORKOUT_TYPES).filter((k) => next.includes(k)); // keep button order
+        renderTypeButtons();
+
+        // Only rename the workout if the name is empty or was filled in by these buttons
+        const titleEl = document.getElementById('workoutTitle');
+        const current = titleEl.value.trim();
+        if (!current || current === lastAutoTitle) {
+          lastAutoTitle = buildTypeTitle();
+          titleEl.value = lastAutoTitle;
         }
-        renderSession();
-        showToast(`Set workout type: ${chosen.title}`);
+
+        const isSingleBlank = sessionExercises.length === 1 && !sessionExercises[0].name.trim() && sessionExercises[0].sets.every((s) => !s.weight && !s.reps);
+        if (isSingleBlank && selectedTypes.length > 0) {
+          sessionExercises = [createBlankExercise('', WORKOUT_TYPES[selectedTypes[0]].muscle)];
+          renderSession();
+        }
+        showToast(selectedTypes.length ? `Workout type: ${selectedTypes.map((k) => WORKOUT_TYPES[k].label).join(' + ')}` : 'Workout type cleared');
       }
 
       function updateLiveSummary() {
@@ -1706,7 +1739,7 @@
       });
 
       document.querySelectorAll('.template-btn').forEach((btn) => {
-        btn.addEventListener('click', () => loadTemplate(btn.dataset.template));
+        btn.addEventListener('click', () => toggleWorkoutType(btn.dataset.template));
       });
 
       document.getElementById('addExerciseBtn').addEventListener('click', () => {
