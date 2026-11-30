@@ -369,6 +369,8 @@
         </div>
       </div>
     </section>
+
+    <p id="appVersion" class="pt-8 text-center text-[11px] text-slate-600 tabular-nums">IronLog</p>
   </main>
 
   <!-- Exercise Autocomplete Datalist -->
@@ -432,12 +434,16 @@
 
   <script>
     (function () {
+      // App version shown at the bottom of the page. Keep it equal to VERSION in sw.js.
+      const APP_VERSION = '4';
+
       const STORAGE_KEY = 'ironlog_workouts_v1';
       const UNIT_KEY = 'ironlog_unit_v1';
       const DAILY_GOALS_KEY = 'ironlog_daily_goals_v1';
       const DAILY_LOGS_KEY = 'ironlog_daily_logs_v1';
       const CARDIO_KEY = 'ironlog_cardio_v1';
       const REST_KEY = 'ironlog_rest_v1';
+      const DRAFT_KEY = 'ironlog_draft_v1'; // in-progress workout, so it survives the app being closed
       const LB_PER_KG = 2.20462;
 
       // Security & capacity limits
@@ -1152,10 +1158,12 @@
         lastAutoTitle = '';
         renderTypeButtons();
         document.getElementById('workoutTitle').value = '';
-        document.getElementById('workoutDate').value = todayISO();
+        autoDate = todayISO();
+        document.getElementById('workoutDate').value = autoDate;
         document.getElementById('workoutNotes').value = '';
         sessionExercises = [createBlankExercise('', 'Chest')];
         renderSession();
+        clearDraft();
       }
 
       // Workout types: several can be picked (e.g. Push + Legs)
@@ -1209,6 +1217,119 @@
           renderSession();
         }
         showToast(selectedTypes.length ? `Workout type: ${selectedTypes.map((k) => WORKOUT_TYPES[k].label).join(' + ')}` : 'Workout type cleared');
+      }
+
+      // In-progress workout draft: iOS often closes a backgrounded home-screen app
+      // (e.g. during a rest), so the form is saved to localStorage as you go.
+      let autoDate = ''; // the date we filled in ourselves (so it can follow "today")
+      let draftTimer = null;
+
+      function isBlankSession() {
+        return (
+          !document.getElementById('workoutTitle').value.trim() &&
+          !document.getElementById('workoutNotes').value.trim() &&
+          selectedTypes.length === 0 &&
+          sessionExercises.every((ex) => !String(ex.name || '').trim() && ex.sets.every((s) => !s.done && s.weight === '' && s.reps === ''))
+        );
+      }
+
+      function saveDraftNow() {
+        clearTimeout(draftTimer);
+        draftTimer = null;
+        try {
+          if (isBlankSession()) {
+            localStorage.removeItem(DRAFT_KEY);
+            return;
+          }
+          const dateValue = document.getElementById('workoutDate').value;
+          localStorage.setItem(
+            DRAFT_KEY,
+            JSON.stringify({
+              savedAt: Date.now(),
+              title: document.getElementById('workoutTitle').value,
+              date: dateValue,
+              dateIsAuto: dateValue === autoDate,
+              notes: document.getElementById('workoutNotes').value,
+              selectedTypes,
+              lastAutoTitle,
+              exercises: sessionExercises.map((ex) => ({
+                id: ex.id,
+                name: ex.name,
+                muscle: ex.muscle,
+                isBodyweight: Boolean(ex.isBodyweight),
+                manualBwOverride: Boolean(ex.manualBwOverride),
+                sets: ex.sets.map((s) => ({ id: s.id, weight: s.weight, reps: s.reps, done: Boolean(s.done) }))
+              }))
+            })
+          );
+        } catch (e) {
+          // storage full or blocked: the draft is a convenience, the form still works
+        }
+      }
+
+      function scheduleDraftSave() {
+        clearTimeout(draftTimer);
+        draftTimer = setTimeout(saveDraftNow, 400);
+      }
+
+      function clearDraft() {
+        clearTimeout(draftTimer);
+        draftTimer = null;
+        try {
+          localStorage.removeItem(DRAFT_KEY);
+        } catch (e) {
+          // ignore
+        }
+      }
+
+      function draftField(val, maxLen) {
+        return typeof val === 'string' || typeof val === 'number' ? String(val).slice(0, maxLen) : '';
+      }
+
+      // Returns true when a saved draft was put back into the form
+      function restoreDraft() {
+        let d;
+        try {
+          d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+        } catch (e) {
+          return false;
+        }
+        if (!d || typeof d !== 'object' || !Array.isArray(d.exercises)) return false;
+        const seen = new Set();
+        const freshId = (val) => {
+          let id = sanitizeId(val);
+          if (seen.has(id)) id = uid();
+          seen.add(id);
+          return id;
+        };
+        const exercises = d.exercises
+          .slice(0, MAX_EXERCISES_PER_WORKOUT)
+          .filter((ex) => ex && typeof ex === 'object' && Array.isArray(ex.sets))
+          .map((ex) => ({
+            id: freshId(ex.id),
+            name: draftField(ex.name, 100),
+            muscle: MUSCLE_GROUPS.includes(ex.muscle) ? ex.muscle : 'Chest',
+            isBodyweight: Boolean(ex.isBodyweight),
+            manualBwOverride: Boolean(ex.manualBwOverride),
+            sets: ex.sets
+              .slice(0, MAX_SETS_PER_EXERCISE)
+              .filter((s) => s && typeof s === 'object')
+              .map((s) => ({ id: freshId(s.id), weight: draftField(s.weight, 12), reps: draftField(s.reps, 12), done: Boolean(s.done) }))
+          }))
+          .filter((ex) => ex.sets.length > 0);
+        if (exercises.length === 0) return false;
+
+        selectedTypes = Array.isArray(d.selectedTypes) ? Object.keys(WORKOUT_TYPES).filter((k) => d.selectedTypes.includes(k)) : [];
+        lastAutoTitle = draftField(d.lastAutoTitle, 120);
+        renderTypeButtons();
+        document.getElementById('workoutTitle').value = draftField(d.title, 120);
+        const date = typeof d.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.date) ? sanitizeDate(d.date) : todayISO();
+        document.getElementById('workoutDate').value = date;
+        autoDate = d.dateIsAuto ? date : '';
+        document.getElementById('workoutNotes').value = draftField(d.notes, 500);
+        sessionExercises = exercises;
+        renderSession();
+        return true;
       }
 
       function updateLiveSummary() {
@@ -1349,6 +1470,7 @@
 
         updateLiveSummary();
         if (window.lucide) window.lucide.createIcons();
+        scheduleDraftSave();
       }
 
       // Save Workout
@@ -2380,6 +2502,34 @@
         if (!document.hidden && rest.endsAt) updateRestBar();
       });
 
+      // Keep the in-progress workout safe: save on every change and when the app is hidden
+      const logTabEl = document.getElementById('tab-log');
+      ['input', 'change', 'click'].forEach((type) => logTabEl.addEventListener(type, scheduleDraftSave));
+      window.addEventListener('pagehide', saveDraftNow);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) saveDraftNow();
+      });
+
+      // A home-screen app can stay open for days: follow the date when it changes
+      let lastSeenToday = todayISO();
+      function checkDayRollover() {
+        const today = todayISO();
+        if (today === lastSeenToday) return;
+        const previous = lastSeenToday;
+        lastSeenToday = today;
+        const dateEl = document.getElementById('workoutDate');
+        if (autoDate === previous && dateEl.value === previous) {
+          dateEl.value = today;
+          autoDate = today;
+          scheduleDraftSave();
+        }
+        renderDailyGoals();
+        renderCardio();
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) checkDayRollover();
+      });
+
       // Init
       loadStorage();
       loadRestSettings();
@@ -2388,13 +2538,64 @@
       updateHistoryBadge();
       renderDailyGoals();
       renderCardio();
-      initBlankSession();
+      if (!restoreDraft()) initBlankSession();
       switchTab('log');
+      document.getElementById('appVersion').textContent = `IronLog v${APP_VERSION}`;
 
-      // Offline support (needs http(s); skipped when opened as a local file)
+      // Offline support + updates (needs http(s); skipped when opened as a local file)
       if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('sw.js').catch(() => {});
+        const UPDATE_CHECK_EVERY_MS = 30 * 60 * 1000;
+        const RELOAD_GUARD_KEY = 'ironlog_update_reload_at';
+        const hadController = Boolean(navigator.serviceWorker.controller);
+        let registration = null;
+        let lastUpdateCheck = Date.now(); // opening the app already checks for a new version
+        let updatePending = false;
+        let reloading = false;
+
+        const checkForUpdate = (force) => {
+          if (!registration || (!force && Date.now() - lastUpdateCheck < UPDATE_CHECK_EVERY_MS)) return;
+          lastUpdateCheck = Date.now();
+          registration.update().catch(() => {});
+        };
+
+        // Reload into the new version, but never in the middle of a rest (the bell needs this page)
+        const applyUpdate = () => {
+          if (!updatePending || reloading) return;
+          if (rest.endsAt) {
+            setTimeout(applyUpdate, 8000);
+            return;
+          }
+          try {
+            const last = Number(sessionStorage.getItem(RELOAD_GUARD_KEY)) || 0;
+            if (Date.now() - last < 15000) return; // just reloaded for an update: don't loop
+            sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()));
+          } catch (e) {
+            // sessionStorage blocked: the in-page flag below still prevents a loop
+          }
+          reloading = true;
+          saveDraftNow();
+          showToast('Updated — reloading');
+          setTimeout(() => location.reload(), document.hidden ? 0 : 900);
+        };
+
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          // The first install also fires this; only a replaced version needs a reload.
+          if (!hadController) return;
+          updatePending = true;
+          applyUpdate();
+        });
+
+        navigator.serviceWorker
+          .register('sw.js', { updateViaCache: 'none' })
+          .then((reg) => {
+            registration = reg;
+            setTimeout(() => checkForUpdate(true), 5000);
+          })
+          .catch(() => {});
+
+        // iOS resumes a frozen home-screen app without reloading it, so check on resume too
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) checkForUpdate(false);
         });
       }
     })();

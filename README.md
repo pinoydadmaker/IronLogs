@@ -17,4 +17,10 @@ Offline mode needs the app served over `https://` (it won't work by opening `ind
 3. Open `https://<your-username>.github.io/IronLogs/` on your phone once while online
 4. Add it to your home screen (iPhone: Share → *Add to Home Screen*; Android/Chrome: menu → *Install app*)
 
-When you change the app's files, bump `CACHE_VERSION` in `sw.js` so phones drop the old cached copy. Updates show up on the second launch after they're published.
+## Releasing a change
+When you change the app's files, bump the version number in **two** places (use the same number in both):
+
+- `VERSION` at the top of `sw.js`
+- `APP_VERSION` near the top of the `<script>` in `index.html`
+
+Phones pick the new version up the next time the app is opened or brought back to the foreground (a short "Updated — reloading" message appears, and a workout in progress is kept). The version you're running is shown in small text at the bottom of the page (e.g. "IronLog v4").
