@@ -1,0 +1,8 @@
+{
+  "name": "ironlogs",
+  "private": true,
+  "description": "IronLog static site. Only needed to rebuild styles.css; the site itself has no build step.",
+  "scripts": {
+    "build:css": "npx tailwindcss@3.4.17 -i src/input.css -o styles.css --minify"
+  }
+}

@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Everything is served from this site: no third-party requests are allowed -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <meta name="referrer" content="no-referrer" />
   <title>IronLog — Workout &amp; Volume Tracker</title>
   <meta name="theme-color" content="#020617" />
@@ -13,12 +15,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="IronLog" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com/3.4.17" referrerpolicy="no-referrer"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <style>
     body {
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
@@ -57,6 +54,10 @@
       margin: 0;
     }
   </style>
+  <!-- Built from src/input.css with Tailwind (see README: "Changing styles").
+       APP VERSION: the ?v= number below is the app version. When releasing a change, bump it
+       together with VERSION in sw.js (same number). -->
+  <link id="appStyles" rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
   <!-- Top Bar -->
@@ -79,11 +80,11 @@
 
         <!-- Export / Import -->
         <button id="exportBtn" type="button" title="Export workouts as JSON" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white">
-          <i data-lucide="download" class="h-3.5 w-3.5"></i>
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-download h-3.5 w-3.5" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
           <span class="hidden sm:inline">Export</span>
         </button>
         <label for="importInput" title="Import workouts JSON" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white">
-          <i data-lucide="upload" class="h-3.5 w-3.5"></i>
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-upload h-3.5 w-3.5" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
           <span class="hidden sm:inline">Import</span>
         </label>
         <input id="importInput" type="file" accept="application/json,.json" class="hidden" />
@@ -94,16 +95,16 @@
     <div class="mx-auto max-w-5xl px-4 sm:px-6">
       <nav class="flex gap-1 border-t border-slate-800/60 py-1.5" aria-label="Primary">
         <button data-tab="log" type="button" class="tab-btn flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition sm:flex-initial sm:text-sm">
-          <i data-lucide="plus-circle" class="h-4 w-4"></i>
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus-circle h-4 w-4" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>
           <span>Log Workout</span>
         </button>
         <button data-tab="history" type="button" class="tab-btn flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition sm:flex-initial sm:text-sm">
-          <i data-lucide="history" class="h-4 w-4"></i>
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-history h-4 w-4" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
           <span>History</span>
           <span id="historyCountBadge" class="rounded-full bg-slate-800 px-1.5 py-0.5 text-[11px] font-bold text-slate-300 tabular-nums">0</span>
         </button>
         <button data-tab="analytics" type="button" class="tab-btn flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition sm:flex-initial sm:text-sm">
-          <i data-lucide="bar-chart-3" class="h-4 w-4"></i>
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bar-chart-3 h-4 w-4" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
           <span>Volume &amp; PRs</span>
         </button>
       </nav>
@@ -138,12 +139,12 @@
       <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5">
         <div class="flex flex-wrap items-center justify-between gap-2 pb-3">
           <div class="flex items-center gap-2">
-            <i data-lucide="flame" class="h-4 w-4 text-amber-400"></i>
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-flame h-4 w-4 text-amber-400" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
             <h2 class="text-sm font-semibold text-white">Daily Bodyweight Goals</h2>
             <span id="dailyGoalsDateBadge" class="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-400 tabular-nums">Today</span>
           </div>
           <button id="toggleAddGoalBtn" type="button" class="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">
-            <i data-lucide="plus" class="h-3.5 w-3.5"></i>
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus h-3.5 w-3.5" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
             <span>Add Goal</span>
           </button>
         </div>
@@ -164,7 +165,7 @@
       <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5">
         <div class="flex flex-wrap items-center justify-between gap-2 pb-3">
           <div class="flex items-center gap-2">
-            <i data-lucide="heart-pulse" class="h-4 w-4 text-sky-400"></i>
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-heart-pulse h-4 w-4 text-sky-400" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/></svg>
             <h2 class="text-sm font-semibold text-white">Cardio</h2>
             <span id="cardioDateBadge" class="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-400 tabular-nums">Today</span>
           </div>
@@ -215,26 +216,16 @@
           <input id="workoutNotes" type="text" placeholder="How did energy, tempo, or recovery feel?" class="h-10 w-full min-w-0 rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
         </div>
 
-        <!-- Rest Timer Settings -->
+        <!-- Rest timer: auto-start setting (each exercise card has its own rest time + Start) -->
         <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-3">
           <div class="flex items-center gap-1.5 text-xs font-medium text-slate-400">
-            <i data-lucide="timer" class="h-3.5 w-3.5 text-violet-400"></i>
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-timer h-3.5 w-3.5 text-violet-400" aria-hidden="true"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>
             <span>Rest timer</span>
-          </div>
-          <div id="restPresets" class="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-xs font-semibold tabular-nums">
-            <button type="button" data-rest-preset="60" class="rounded-md px-2.5 py-1 transition">1:00</button>
-            <button type="button" data-rest-preset="90" class="rounded-md px-2.5 py-1 transition">1:30</button>
-            <button type="button" data-rest-preset="120" class="rounded-md px-2.5 py-1 transition">2:00</button>
-            <button type="button" data-rest-preset="180" class="rounded-md px-2.5 py-1 transition">3:00</button>
           </div>
           <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-400">
             <input id="restAutoStart" type="checkbox" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
             <span>Auto-start when a set is checked</span>
           </label>
-          <button id="restStartBtn" type="button" class="ml-auto inline-flex items-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-xs font-semibold text-violet-300 transition hover:bg-violet-500/20">
-            <i data-lucide="play" class="h-3.5 w-3.5"></i>
-            <span>Start</span>
-          </button>
         </div>
       </div>
 
@@ -244,7 +235,7 @@
       <!-- Bottom Action Bar -->
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <button id="addExerciseBtn" type="button" class="inline-flex items-center justify-center gap-2 rounded-xl border border-dashed border-slate-700 bg-slate-900/50 px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-emerald-500/60 hover:bg-slate-900 hover:text-emerald-300">
-          <i data-lucide="plus" class="h-4 w-4"></i>
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus h-4 w-4" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
           <span>Add Exercise</span>
         </button>
 
@@ -253,7 +244,7 @@
             Clear Form
           </button>
           <button id="saveWorkoutBtn" type="button" class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 sm:flex-initial">
-            <i data-lucide="check-circle-2" class="h-4 w-4"></i>
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check-circle-2 h-4 w-4" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
             <span>Save Workout</span>
           </button>
         </div>
@@ -264,7 +255,7 @@
     <section id="tab-history" class="hidden space-y-4">
       <div class="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="relative flex-1">
-          <i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"></i>
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           <input id="historySearch" type="text" placeholder="Search workouts or exercises..." class="w-full rounded-xl border border-slate-700/80 bg-slate-950 py-2 pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none" />
         </div>
         <div class="flex items-center gap-2">
@@ -311,7 +302,7 @@
 
       <!-- Empty Analytics Banner -->
       <div id="analyticsEmptyState" class="hidden rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 p-8 text-center">
-        <i data-lucide="bar-chart-2" class="mx-auto h-10 w-10 text-slate-500"></i>
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bar-chart-2 mx-auto h-10 w-10 text-slate-500" aria-hidden="true"><line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/></svg>
         <h3 class="mt-3 text-base font-semibold text-white">No workouts logged yet</h3>
         <p class="mt-1 text-sm text-slate-400">Save your first workout in the Log tab, or load sample workouts to preview the volume charts.</p>
         <div class="mt-4 flex flex-wrap justify-center gap-2.5">
@@ -329,6 +320,7 @@
           </div>
           <div class="relative h-72">
             <canvas id="volumeTrendChart"></canvas>
+            <button type="button" data-chart-retry class="absolute inset-0 hidden w-full items-center justify-center rounded-xl border border-dashed border-slate-700 text-sm text-slate-400 transition hover:text-slate-200">Charts couldn't load — tap to retry</button>
           </div>
         </div>
 
@@ -339,6 +331,7 @@
           </div>
           <div class="relative h-72">
             <canvas id="muscleVolumeChart"></canvas>
+            <button type="button" data-chart-retry class="absolute inset-0 hidden w-full items-center justify-center rounded-xl border border-dashed border-slate-700 text-sm text-slate-400 transition hover:text-slate-200">Charts couldn't load — tap to retry</button>
           </div>
         </div>
       </div>
@@ -369,6 +362,8 @@
         </div>
       </div>
     </section>
+
+    <p id="appVersion" class="pt-8 text-center text-[11px] text-slate-600 tabular-nums">IronLog</p>
   </main>
 
   <!-- Exercise Autocomplete Datalist -->
@@ -432,12 +427,21 @@
 
   <script>
     (function () {
+      // App version = the ?v= number on the styles.css link in <head> (keep it equal to VERSION in sw.js).
+      // Versioned file URLs mean a new page never gets an old cached styles.css / chart file.
+      const APP_VERSION = (document.getElementById('appStyles').getAttribute('href').match(/[?&]v=([^&]+)/) || [])[1] || '';
+
       const STORAGE_KEY = 'ironlog_workouts_v1';
       const UNIT_KEY = 'ironlog_unit_v1';
       const DAILY_GOALS_KEY = 'ironlog_daily_goals_v1';
       const DAILY_LOGS_KEY = 'ironlog_daily_logs_v1';
       const CARDIO_KEY = 'ironlog_cardio_v1';
       const REST_KEY = 'ironlog_rest_v1';
+      const DRAFT_KEY = 'ironlog_draft_v1'; // in-progress workout, so it survives the app being closed
+      const REST_RUNNING_KEY = 'ironlog_rest_running_v1'; // end time of a rest that is counting down
+      const REST_BY_EXERCISE_KEY = 'ironlog_rest_by_exercise_v1'; // remembered rest seconds per exercise name
+      const REST_PRESETS = [60, 90, 120, 180];
+      const MAX_REMEMBERED_RESTS = 500;
       const LB_PER_KG = 2.20462;
 
       // Security & capacity limits
@@ -502,6 +506,32 @@
           .replace(/'/g, '&#39;');
       }
 
+      // Icons (from Lucide 0.460.0, ISC license), inlined so no icon library has to load
+      const ICONS = {
+        'bar-chart-2': '<line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/>',
+        'bar-chart-3': '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+        'calendar-off': '<path d="M4.2 4.2A2 2 0 0 0 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 1.82-1.18"/><path d="M21 15.5V6a2 2 0 0 0-2-2H9.5"/><path d="M16 2v4"/><path d="M3 10h7"/><path d="M21 10h-5.5"/><path d="m2 2 20 20"/>',
+        'check': '<path d="M20 6 9 17l-5-5"/>',
+        'check-circle-2': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+        'download': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
+        'flame': '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+        'heart-pulse': '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/><path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/>',
+        'history': '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+        'play': '<polygon points="6 3 20 12 6 21 6 3"/>',
+        'plus': '<path d="M5 12h14"/><path d="M12 5v14"/>',
+        'plus-circle': '<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/>',
+        'rotate-ccw': '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+        'search': '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+        'timer': '<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>',
+        'trash-2': '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+        'upload': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>',
+        'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'
+      };
+
+      function icon(name, cls = '') {
+        return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-${name} ${cls}" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+      }
+
       // Strict Input & JSON Sanitizers
       function sanitizeId(val, prefix = '') {
         if (typeof val === 'string') {
@@ -550,9 +580,10 @@
         return integer ? Math.round(clamped) : clamped;
       }
 
-      function sanitizeWorkouts(raw) {
+      function sanitizeWorkouts(raw, fallbackUnit = unit) {
         if (!Array.isArray(raw)) return [];
         const result = [];
+        const seenIds = new Set();
         const limit = Math.min(raw.length, MAX_WORKOUTS);
         for (let i = 0; i < limit; i++) {
           const item = raw[i];
@@ -589,12 +620,15 @@
           if (exercises.length === 0) continue;
 
           const stats = calcWorkoutStats(exercises);
+          let id = sanitizeId(item.id);
+          if (seenIds.has(id)) id = uid(); // duplicate ids would make Delete remove both
+          seenIds.add(id);
           result.push({
-            id: sanitizeId(item.id),
+            id,
             title: sanitizeText(item.title, 120) || `${exercises[0].muscle} Session`,
             date: sanitizeDate(item.date),
             notes: sanitizeText(item.notes, 500),
-            unit: sanitizeUnit(item.unit, ['lbs', 'kg'], unit),
+            unit: sanitizeUnit(item.unit, ['lbs', 'kg'], fallbackUnit),
             totalVolume: stats.volume,
             totalSets: stats.sets,
             totalReps: stats.reps,
@@ -656,11 +690,12 @@
         return cleanLogs;
       }
 
-      function sanitizeCardioLogs(raw) {
+      function sanitizeCardioLogs(raw, weightUnit = unit) {
         if (!Array.isArray(raw)) return [];
         const result = [];
+        const seenIds = new Set();
         const limit = Math.min(raw.length, MAX_CARDIO);
-        const defaultDistUnit = unit === 'kg' ? 'km' : 'mi';
+        const defaultDistUnit = weightUnit === 'kg' ? 'km' : 'mi';
         for (let i = 0; i < limit; i++) {
           const c = raw[i];
           if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
@@ -672,8 +707,11 @@
             metric === 'distance'
               ? sanitizeUnit(c.unit, ['mi', 'km'], defaultDistUnit)
               : 'min';
+          let id = sanitizeId(c.id, 'cardio_');
+          if (seenIds.has(id)) id = 'cardio_' + uid();
+          seenIds.add(id);
           result.push({
-            id: sanitizeId(c.id, 'cardio_'),
+            id,
             date: sanitizeDate(c.date),
             timestamp: sanitizeText(c.timestamp, 32),
             metric,
@@ -770,42 +808,79 @@
       }
 
       // Persistence
-      function loadStorage() {
-        try {
-          unit = sanitizeUnit(localStorage.getItem(UNIT_KEY), ['lbs', 'kg'], 'lbs');
+      let storageProblem = false;
 
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (raw) {
-            workouts = sanitizeWorkouts(JSON.parse(raw));
+      // Keep an untouched copy of data we couldn't read, before anything can overwrite it
+      function backupCorrupt(key, raw) {
+        storageProblem = true;
+        try {
+          const prefix = `ironlog_corrupt_${key}_`;
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith(prefix) && localStorage.getItem(k) === raw) return; // already backed up
           }
-          const rawGoals = localStorage.getItem(DAILY_GOALS_KEY);
-          if (rawGoals) {
-            dailyGoals = sanitizeDailyGoals(JSON.parse(rawGoals));
-          }
-          const rawLogs = localStorage.getItem(DAILY_LOGS_KEY);
-          if (rawLogs) {
-            dailyLogs = sanitizeDailyLogs(JSON.parse(rawLogs));
-          }
-          const rawCardio = localStorage.getItem(CARDIO_KEY);
-          if (rawCardio) {
-            cardioLogs = sanitizeCardioLogs(JSON.parse(rawCardio));
-          }
+          localStorage.setItem(prefix + Date.now(), raw);
         } catch (e) {
-          // Ignore storage restrictions or corrupt entries
+          // storage full: nothing more we can do
         }
       }
 
-      function saveStorage() {
+      // Each key is read on its own, so one damaged entry can't stop the others loading
+      function loadKey(key, sanitize, looksWrong) {
+        let raw = null;
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(workouts));
-          localStorage.setItem(UNIT_KEY, unit);
-          localStorage.setItem(DAILY_GOALS_KEY, JSON.stringify(dailyGoals));
-          localStorage.setItem(DAILY_LOGS_KEY, JSON.stringify(dailyLogs));
-          localStorage.setItem(CARDIO_KEY, JSON.stringify(cardioLogs));
+          raw = localStorage.getItem(key);
+        } catch (e) {
+          return undefined; // storage blocked
+        }
+        if (!raw) return undefined;
+        try {
+          const parsed = JSON.parse(raw);
+          const clean = sanitize(parsed);
+          if (looksWrong(parsed, clean)) backupCorrupt(key, raw);
+          return clean;
+        } catch (e) {
+          backupCorrupt(key, raw);
+          return undefined;
+        }
+      }
+
+      function loadStorage() {
+        try {
+          unit = sanitizeUnit(localStorage.getItem(UNIT_KEY), ['lbs', 'kg'], 'lbs');
+        } catch (e) {
+          // keep default
+        }
+        // "looks wrong": not the expected shape, or entries present but none were usable
+        const lostArray = (parsed, clean) => !Array.isArray(parsed) || (parsed.length > 0 && clean.length === 0);
+        const loadedWorkouts = loadKey(STORAGE_KEY, (v) => sanitizeWorkouts(v), lostArray);
+        if (loadedWorkouts) workouts = loadedWorkouts;
+        const loadedGoals = loadKey(DAILY_GOALS_KEY, sanitizeDailyGoals, (parsed) => !Array.isArray(parsed));
+        if (loadedGoals) dailyGoals = loadedGoals;
+        const loadedLogs = loadKey(DAILY_LOGS_KEY, sanitizeDailyLogs, (parsed) => !parsed || typeof parsed !== 'object' || Array.isArray(parsed));
+        if (loadedLogs) dailyLogs = loadedLogs;
+        const loadedCardio = loadKey(CARDIO_KEY, (v) => sanitizeCardioLogs(v), lostArray);
+        if (loadedCardio) cardioLogs = loadedCardio;
+      }
+
+      // Only the parts that changed are written: saveStorage('workouts'), saveStorage('goals', 'logs'), ...
+      // With no arguments everything is written.
+      const STORAGE_WRITERS = {
+        workouts: () => localStorage.setItem(STORAGE_KEY, JSON.stringify(workouts)),
+        unit: () => localStorage.setItem(UNIT_KEY, unit),
+        goals: () => localStorage.setItem(DAILY_GOALS_KEY, JSON.stringify(dailyGoals)),
+        logs: () => localStorage.setItem(DAILY_LOGS_KEY, JSON.stringify(dailyLogs)),
+        cardio: () => localStorage.setItem(CARDIO_KEY, JSON.stringify(cardioLogs))
+      };
+
+      function saveStorage(...parts) {
+        const which = parts.length ? parts : Object.keys(STORAGE_WRITERS);
+        try {
+          which.forEach((part) => STORAGE_WRITERS[part]());
         } catch (e) {
           showToast('Warning: Could not save data to local storage. Storage may be full or restricted.', true);
         }
-        lastPerformanceIndex = null;
+        if (which.includes('workouts')) lastPerformanceIndex = null;
       }
 
       // "Last time" hints: most recent saved performance of each exercise
@@ -841,6 +916,29 @@
         if (!fromUnit || fromUnit === unit) return w;
         const converted = fromUnit === 'lbs' ? w / LB_PER_KG : w * LB_PER_KG;
         return Math.round(converted * 2) / 2;
+      }
+
+      // Same, without rounding (for adding up volumes; round only when showing the total)
+      function convertWeightExact(weight, fromUnit) {
+        const w = Number(weight) || 0;
+        if (!fromUnit || fromUnit === unit) return w;
+        return fromUnit === 'lbs' ? w / LB_PER_KG : w * LB_PER_KG;
+      }
+
+      // Volume of a saved exercise / workout in the CURRENT unit (stored data is never changed)
+      function exerciseVolumeInUnit(ex, fromUnit) {
+        if (ex.isBodyweight) return 0;
+        return ex.sets.reduce((sum, s) => sum + convertWeightExact(s.weight || 0, fromUnit) * (s.reps || 0), 0);
+      }
+
+      // A saved set's weight for display in the current unit (unchanged when units match)
+      function displayWeight(weight, fromUnit) {
+        if (!fromUnit || fromUnit === unit) return String(Number(weight) || 0);
+        return formatWeight(convertWeight(weight, fromUnit));
+      }
+
+      function workoutVolumeInUnit(w) {
+        return w.exercises.reduce((sum, ex) => sum + exerciseVolumeInUnit(ex, w.unit), 0);
       }
 
       function formatWeight(w) {
@@ -880,7 +978,7 @@
         const suffix = last.isBodyweight ? 'reps' : escapeHtml(unit);
         return `
           <div class="flex min-w-0 flex-1 items-center gap-1.5">
-            <i data-lucide="history" class="h-3.5 w-3.5 shrink-0 self-start mt-px text-sky-400"></i>
+            ${icon('history', 'h-3.5 w-3.5 shrink-0 self-start mt-px text-sky-400')}
             <p class="min-w-0 text-xs leading-snug text-slate-400">
               <span class="font-semibold text-sky-300">Last time</span>
               <span class="text-slate-500">(${escapeHtml(formatShortDate(last.date))})</span>
@@ -909,7 +1007,6 @@
           const html = lastHintHtml(ex);
           hint.innerHTML = html;
           hint.classList.toggle('hidden', !html);
-          if (html && window.lucide) window.lucide.createIcons();
         }
         card.querySelectorAll('[data-set-id]').forEach((row, idx) => {
           const w = row.querySelector('[data-action="edit-weight"]');
@@ -935,15 +1032,73 @@
       }
 
       // Rest Timer
-      const rest = { duration: 90, autoStart: true, endsAt: 0, total: 0, tick: null, audioCtx: null, baseTitle: document.title };
+      // duration = default for exercises with no remembered time (the last preset picked anywhere)
+      // exId = the exercise card whose rest is running (if any)
+      const rest = { duration: 90, autoStart: true, endsAt: 0, total: 0, exId: '', tick: null, audioCtx: null, baseTitle: document.title };
+
+      const sanitizeRestSeconds = (val, fallback) => sanitizeNumber(val, { min: 15, max: 900, integer: true, fallback });
+
+      // Each exercise remembers its rest time for next time, keyed by its normalized name
+      let restByExercise = new Map();
+
+      // Used for both localStorage and imported files
+      function sanitizeRestByExercise(raw) {
+        const map = new Map();
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return map;
+        for (const [key, val] of Object.entries(raw)) {
+          if (map.size >= MAX_REMEMBERED_RESTS) break;
+          const k = normalizeExName(key).slice(0, 100);
+          if (!k || FORBIDDEN_KEYS.has(k)) continue;
+          const sec = sanitizeRestSeconds(val, 0);
+          if (sec >= 15) map.set(k, sec);
+        }
+        return map;
+      }
+
+      function saveRestByExercise() {
+        try {
+          localStorage.setItem(REST_BY_EXERCISE_KEY, JSON.stringify(Object.fromEntries(restByExercise)));
+        } catch (e) {
+          // non-critical
+        }
+      }
+
+      function loadRestByExercise() {
+        try {
+          restByExercise = sanitizeRestByExercise(JSON.parse(localStorage.getItem(REST_BY_EXERCISE_KEY) || 'null'));
+        } catch (e) {
+          restByExercise = new Map();
+        }
+      }
+
+      function rememberRest(name, sec) {
+        const k = normalizeExName(name).slice(0, 100);
+        if (!k || FORBIDDEN_KEYS.has(k)) return;
+        restByExercise.delete(k); // most recent last, so the oldest are dropped first
+        restByExercise.set(k, sec);
+        while (restByExercise.size > MAX_REMEMBERED_RESTS) restByExercise.delete(restByExercise.keys().next().value);
+        saveRestByExercise();
+      }
+
+      function rememberedRest(name) {
+        return restByExercise.get(normalizeExName(name)) || 0;
+      }
+
+      // Rest seconds for a (new) exercise card: its remembered time, else the default
+      function restFor(name) {
+        return rememberedRest(name) || rest.duration;
+      }
+
+      // { duration, autoStart } from storage or an imported file; null when not usable
+      function sanitizeRestSettings(raw) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+        return { duration: sanitizeNumber(raw.duration, { min: 15, max: 900, integer: true, fallback: 90 }), autoStart: raw.autoStart !== false };
+      }
 
       function loadRestSettings() {
         try {
-          const raw = JSON.parse(localStorage.getItem(REST_KEY) || 'null');
-          if (raw && typeof raw === 'object') {
-            rest.duration = sanitizeNumber(raw.duration, { min: 15, max: 900, integer: true, fallback: 90 });
-            rest.autoStart = raw.autoStart !== false;
-          }
+          const settings = sanitizeRestSettings(JSON.parse(localStorage.getItem(REST_KEY) || 'null'));
+          if (settings) Object.assign(rest, settings);
         } catch (e) {
           // keep defaults
         }
@@ -963,13 +1118,51 @@
       }
 
       function renderRestSettings() {
-        document.querySelectorAll('[data-rest-preset]').forEach((btn) => {
-          const active = Number(btn.dataset.restPreset) === rest.duration;
-          btn.className = `rounded-md px-2.5 py-1 transition ${
-            active ? 'bg-violet-500 font-bold text-slate-950' : 'text-slate-400 hover:text-white'
-          }`;
-        });
         document.getElementById('restAutoStart').checked = rest.autoStart;
+      }
+
+      function restPresetClass(active) {
+        return `rounded-md px-2.5 py-1 transition ${active ? 'bg-violet-500 font-bold text-slate-950' : 'text-slate-400 hover:text-white'}`;
+      }
+
+      const restLabelName = (ex) => String(ex.name || '').trim() || 'this exercise';
+
+      // The "Rest" row under each exercise name: presets + Start
+      function restRowHtml(ex) {
+        const safeExId = escapeHtml(ex.id);
+        const safeName = escapeHtml(restLabelName(ex));
+        const presets = REST_PRESETS.map((sec) => {
+          const active = sec === ex.restSec;
+          return `<button type="button" data-action="rest-preset" data-ex-id="${safeExId}" data-sec="${sec}" aria-pressed="${active}" class="${restPresetClass(active)}">${formatClock(sec)}</button>`;
+        }).join('');
+        return `
+          <div class="flex flex-wrap items-center gap-2" data-rest-row>
+            <div class="flex items-center gap-1.5 text-xs font-medium text-slate-400">
+              ${icon('timer', 'h-3.5 w-3.5 text-violet-400')}
+              <span>Rest</span>
+            </div>
+            <div role="group" data-rest-group aria-label="Rest time for ${safeName}" class="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-xs font-semibold tabular-nums">${presets}</div>
+            <button type="button" data-action="rest-start" data-ex-id="${safeExId}" aria-label="Start rest for ${safeName}" title="Start a ${formatClock(ex.restSec)} rest" class="ml-auto inline-flex items-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-xs font-semibold text-violet-300 transition hover:bg-violet-500/20">
+              ${icon('play', 'h-3.5 w-3.5')}
+              <span>Start</span>
+            </button>
+          </div>`;
+      }
+
+      // Update a card's rest row in place (keeps focus in the name field while typing)
+      function patchRestRow(card, ex) {
+        card.querySelectorAll('[data-action="rest-preset"]').forEach((btn) => {
+          const active = Number(btn.dataset.sec) === ex.restSec;
+          btn.className = restPresetClass(active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
+        const group = card.querySelector('[data-rest-group]');
+        if (group) group.setAttribute('aria-label', `Rest time for ${restLabelName(ex)}`);
+        const start = card.querySelector('[data-action="rest-start"]');
+        if (start) {
+          start.title = `Start a ${formatClock(ex.restSec)} rest`;
+          start.setAttribute('aria-label', `Start rest for ${restLabelName(ex)}`);
+        }
       }
 
       // Must be called from a tap/click so mobile browsers allow sound later
@@ -1050,10 +1243,20 @@
       function playRestOverSound() {
         const ctx = rest.audioCtx;
         if (!ctx) return;
-        try {
-          playBoxingBell(ctx);
-        } catch (e) {
-          // sound is optional
+        const play = () => {
+          try {
+            playBoxingBell(ctx);
+          } catch (e) {
+            // sound is optional
+          }
+        };
+        // iOS suspends the audio context while the app is in the background
+        if (ctx.state !== 'running') {
+          Promise.resolve()
+            .then(() => ctx.resume())
+            .then(play, play);
+        } else {
+          play();
         }
       }
 
@@ -1068,10 +1271,39 @@
         document.title = `${formatClock(remaining)} rest · IronLog`;
       }
 
-      function startRest(seconds = rest.duration) {
-        primeAudio();
-        rest.total = seconds;
-        rest.endsAt = Date.now() + seconds * 1000;
+      // A running rest is saved too, so it survives iOS closing the app or an update reload
+      function saveRunningRest() {
+        try {
+          if (rest.endsAt) localStorage.setItem(REST_RUNNING_KEY, JSON.stringify({ endsAt: rest.endsAt, total: rest.total, exId: rest.exId }));
+          else localStorage.removeItem(REST_RUNNING_KEY);
+        } catch (e) {
+          // non-critical
+        }
+      }
+
+      // On launch: continue a rest that is still running; one that ended while closed is just cleared (no bell)
+      function restoreRunningRest() {
+        let saved = null;
+        try {
+          saved = JSON.parse(localStorage.getItem(REST_RUNNING_KEY) || 'null');
+        } catch (e) {
+          // ignore
+        }
+        const endsAt = saved && Number(saved.endsAt);
+        const now = Date.now();
+        if (!endsAt || !Number.isFinite(endsAt) || endsAt <= now || endsAt - now > 3600 * 1000) {
+          saveRunningRest();
+          return;
+        }
+        rest.total = sanitizeNumber(saved.total, { min: 1, max: 3600, fallback: Math.ceil((endsAt - now) / 1000) });
+        rest.exId = typeof saved.exId === 'string' ? sanitizeId(saved.exId, '') : '';
+        showRestBar(endsAt);
+        // the bell needs one tap first (browser audio rules), so unlock it on the next touch
+        document.addEventListener('pointerdown', primeAudio, { once: true, capture: true });
+      }
+
+      function showRestBar(endsAt) {
+        rest.endsAt = endsAt;
         document.getElementById('restLabel').textContent = 'Resting';
         document.getElementById('restBar').classList.remove('hidden');
         positionToast();
@@ -1080,10 +1312,23 @@
         updateRestBar();
       }
 
+      function startRest(seconds = rest.duration, exId = '') {
+        primeAudio();
+        rest.total = seconds;
+        rest.exId = exId;
+        showRestBar(Date.now() + seconds * 1000);
+        saveRunningRest();
+      }
+
       function adjustRest(deltaSec) {
         if (!rest.endsAt) return;
+        if (rest.endsAt + deltaSec * 1000 <= Date.now()) {
+          stopRest(); // taking off more time than is left just ends the rest, quietly
+          return;
+        }
         rest.endsAt += deltaSec * 1000;
         rest.total = Math.max(rest.total + deltaSec, 1);
+        saveRunningRest();
         updateRestBar();
       }
 
@@ -1091,6 +1336,8 @@
         clearInterval(rest.tick);
         rest.tick = null;
         rest.endsAt = 0;
+        rest.exId = '';
+        saveRunningRest();
         document.getElementById('restBar').classList.add('hidden');
         positionToast();
         document.title = rest.baseTitle;
@@ -1141,6 +1388,8 @@
           name,
           muscle,
           isBodyweight,
+          restSec: restFor(name),
+          restPicked: false, // true once a preset was tapped in this card
           sets: [
             { id: uid(), weight: '', reps: '', done: false }
           ]
@@ -1152,10 +1401,12 @@
         lastAutoTitle = '';
         renderTypeButtons();
         document.getElementById('workoutTitle').value = '';
-        document.getElementById('workoutDate').value = todayISO();
+        autoDate = todayISO();
+        document.getElementById('workoutDate').value = autoDate;
         document.getElementById('workoutNotes').value = '';
         sessionExercises = [createBlankExercise('', 'Chest')];
         renderSession();
+        clearDraft();
       }
 
       // Workout types: several can be picked (e.g. Push + Legs)
@@ -1209,6 +1460,157 @@
           renderSession();
         }
         showToast(selectedTypes.length ? `Workout type: ${selectedTypes.map((k) => WORKOUT_TYPES[k].label).join(' + ')}` : 'Workout type cleared');
+      }
+
+      // In-progress workout draft: iOS often closes a backgrounded home-screen app
+      // (e.g. during a rest), so the form is saved to localStorage as you go.
+      let autoDate = ''; // the date we filled in ourselves (so it can follow "today")
+      let draftTimer = null;
+
+      function isBlankSession() {
+        return (
+          !document.getElementById('workoutTitle').value.trim() &&
+          !document.getElementById('workoutNotes').value.trim() &&
+          selectedTypes.length === 0 &&
+          sessionExercises.every((ex) => !String(ex.name || '').trim() && ex.sets.every((s) => !s.done && s.weight === '' && s.reps === ''))
+        );
+      }
+
+      function saveDraftNow() {
+        clearTimeout(draftTimer);
+        draftTimer = null;
+        try {
+          if (isBlankSession()) {
+            localStorage.removeItem(DRAFT_KEY);
+            return;
+          }
+          const dateValue = document.getElementById('workoutDate').value;
+          localStorage.setItem(
+            DRAFT_KEY,
+            JSON.stringify({
+              savedAt: Date.now(),
+              unit, // weights below are in this unit
+              title: document.getElementById('workoutTitle').value,
+              date: dateValue,
+              dateIsAuto: dateValue === autoDate,
+              notes: document.getElementById('workoutNotes').value,
+              selectedTypes,
+              lastAutoTitle,
+              exercises: sessionExercises.map((ex) => ({
+                id: ex.id,
+                name: ex.name,
+                muscle: ex.muscle,
+                isBodyweight: Boolean(ex.isBodyweight),
+                manualBwOverride: Boolean(ex.manualBwOverride),
+                restSec: ex.restSec,
+                restPicked: Boolean(ex.restPicked),
+                sets: ex.sets.map((s) => ({ id: s.id, weight: s.weight, reps: s.reps, done: Boolean(s.done) }))
+              }))
+            })
+          );
+        } catch (e) {
+          // storage full or blocked: the draft is a convenience, the form still works
+        }
+      }
+
+      function scheduleDraftSave() {
+        clearTimeout(draftTimer);
+        draftTimer = setTimeout(saveDraftNow, 400);
+      }
+
+      function clearDraft() {
+        clearTimeout(draftTimer);
+        draftTimer = null;
+        try {
+          localStorage.removeItem(DRAFT_KEY);
+        } catch (e) {
+          // ignore
+        }
+      }
+
+      function draftField(val, maxLen) {
+        return typeof val === 'string' || typeof val === 'number' ? String(val).slice(0, maxLen) : '';
+      }
+
+      // Returns true when a saved draft was put back into the form
+      function restoreDraft() {
+        let d;
+        try {
+          d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+        } catch (e) {
+          return false;
+        }
+        if (!d || typeof d !== 'object' || !Array.isArray(d.exercises)) return false;
+        const seen = new Set();
+        const freshId = (val) => {
+          let id = sanitizeId(val);
+          if (seen.has(id)) id = uid();
+          seen.add(id);
+          return id;
+        };
+        const exercises = d.exercises
+          .slice(0, MAX_EXERCISES_PER_WORKOUT)
+          .filter((ex) => ex && typeof ex === 'object' && Array.isArray(ex.sets))
+          .map((ex) => ({
+            id: freshId(ex.id),
+            name: draftField(ex.name, 100),
+            muscle: MUSCLE_GROUPS.includes(ex.muscle) ? ex.muscle : 'Chest',
+            isBodyweight: Boolean(ex.isBodyweight),
+            manualBwOverride: Boolean(ex.manualBwOverride),
+            // older drafts have no rest time: use the remembered one / the default
+            restSec: sanitizeRestSeconds(ex.restSec, restFor(draftField(ex.name, 100))),
+            restPicked: Boolean(ex.restPicked),
+            sets: ex.sets
+              .slice(0, MAX_SETS_PER_EXERCISE)
+              .filter((s) => s && typeof s === 'object')
+              .map((s) => ({ id: freshId(s.id), weight: draftField(s.weight, 12), reps: draftField(s.reps, 12), done: Boolean(s.done) }))
+          }))
+          .filter((ex) => ex.sets.length > 0);
+        if (exercises.length === 0) return false;
+
+        selectedTypes = Array.isArray(d.selectedTypes) ? Object.keys(WORKOUT_TYPES).filter((k) => d.selectedTypes.includes(k)) : [];
+        lastAutoTitle = draftField(d.lastAutoTitle, 120);
+        renderTypeButtons();
+        document.getElementById('workoutTitle').value = draftField(d.title, 120);
+        const today = todayISO();
+        let date = typeof d.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.date) ? sanitizeDate(d.date) : today;
+        // a date we filled in automatically on an earlier day moves to today; a date you picked stays
+        if (d.dateIsAuto && date < today) date = today;
+        document.getElementById('workoutDate').value = date;
+        autoDate = d.dateIsAuto ? date : '';
+        document.getElementById('workoutNotes').value = draftField(d.notes, 500);
+        sessionExercises = exercises;
+        // weights were typed in the unit that was active then
+        const draftUnit = sanitizeUnit(d.unit, ['lbs', 'kg'], unit);
+        if (draftUnit !== unit) convertSessionWeights(draftUnit);
+        renderSession();
+        showToast(!d.dateIsAuto && date < today ? `Restored your unsaved workout (dated ${formatShortDate(date)})` : 'Restored your unsaved workout');
+        return true;
+      }
+
+      // Convert weights typed into the current session from another unit to the current one
+      function convertSessionWeights(fromUnit) {
+        if (!fromUnit || fromUnit === unit) return;
+        sessionExercises.forEach((ex) => {
+          ex.sets.forEach((s) => {
+            const w = parseFloat(s.weight);
+            if (s.weight !== '' && Number.isFinite(w)) s.weight = formatWeight(convertWeight(w, fromUnit));
+          });
+        });
+      }
+
+      // lbs <-> kg: everything is re-shown in the new unit; weights already typed in are converted
+      function setUnit(nextUnit) {
+        if (nextUnit === unit) return;
+        const previous = unit;
+        unit = nextUnit;
+        convertSessionWeights(previous);
+        saveStorage('unit');
+        renderUnitToggle();
+        renderCardio();
+        renderSession();
+        if (activeTab === 'history') renderHistory();
+        if (activeTab === 'analytics') renderAnalytics();
       }
 
       function updateLiveSummary() {
@@ -1267,11 +1669,11 @@
                             ? 'bg-emerald-500/20 text-emerald-400'
                             : 'text-slate-500 hover:bg-slate-800 hover:text-slate-200'
                         }">
-                        <i data-lucide="check" class="h-3.5 w-3.5"></i>
+                        ${icon('check', 'h-3.5 w-3.5')}
                       </button>
                       <button type="button" data-action="remove-set" title="Remove set"
                         class="rounded-lg p-1.5 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400">
-                        <i data-lucide="x" class="h-3.5 w-3.5"></i>
+                        ${icon('x', 'h-3.5 w-3.5')}
                       </button>
                     </div>
                   </div>
@@ -1284,9 +1686,12 @@
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div class="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
                     <span class="hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-xs font-bold text-slate-300 sm:inline-flex">${exIdx + 1}</span>
-                    <input type="text" list="exerciseSuggestions" placeholder="Exercise name (e.g., Bench Press or Pull-Ups)" value="${escapeHtml(ex.name)}"
-                      data-ex-id="${safeExId}" data-action="edit-ex-name"
-                      class="w-full rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 py-2 text-sm font-semibold text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none sm:flex-1" />
+                    <div class="flex min-w-0 flex-col gap-2 sm:flex-1">
+                      <input type="text" list="exerciseSuggestions" placeholder="Exercise name (e.g., Bench Press or Pull-Ups)" value="${escapeHtml(ex.name)}"
+                        data-ex-id="${safeExId}" data-action="edit-ex-name"
+                        class="w-full rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 py-2 text-sm font-semibold text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none sm:flex-1" />
+                      ${restRowHtml(ex)}
+                    </div>
                     <div class="flex items-center gap-2">
                       <select data-ex-id="${safeExId}" data-action="edit-ex-muscle"
                         class="flex-1 rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-200 focus:border-emerald-500 focus:outline-none sm:w-32">
@@ -1312,7 +1717,7 @@
                     </div>
                     <button type="button" data-ex-id="${safeExId}" data-action="remove-ex" title="Remove exercise"
                       class="rounded-xl border border-slate-800 bg-slate-950 p-2 text-slate-400 transition hover:border-rose-500/40 hover:text-rose-400">
-                      <i data-lucide="trash-2" class="h-4 w-4"></i>
+                      ${icon('trash-2', 'h-4 w-4')}
                     </button>
                   </div>
                 </div>
@@ -1337,7 +1742,7 @@
                 <div class="mt-3 flex items-center justify-between">
                   <button type="button" data-ex-id="${safeExId}" data-action="add-set"
                     class="inline-flex items-center gap-1.5 rounded-lg bg-slate-800/90 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 hover:text-white">
-                    <i data-lucide="plus" class="h-3.5 w-3.5"></i>
+                    ${icon('plus', 'h-3.5 w-3.5')}
                     <span>Add Set</span>
                   </button>
                   <span class="text-xs text-slate-500 tabular-nums">${formatNumber(exStats.sets)} working sets · ${formatNumber(exStats.reps)} reps</span>
@@ -1348,7 +1753,7 @@
           .join('');
 
         updateLiveSummary();
-        if (window.lucide) window.lucide.createIcons();
+        scheduleDraftSave();
       }
 
       // Save Workout
@@ -1381,6 +1786,11 @@
           return;
         }
 
+        // remember rest times picked in cards that got their name after the pick
+        sessionExercises.forEach((ex) => {
+          if (ex.restPicked && sanitizeText(ex.name, 100)) rememberRest(ex.name, ex.restSec);
+        });
+
         const stats = calcWorkoutStats(cleanedExercises);
         const workout = {
           id: uid(),
@@ -1398,7 +1808,7 @@
         workouts.unshift(workout);
         if (workouts.length > MAX_WORKOUTS) workouts = workouts.slice(0, MAX_WORKOUTS);
         workouts.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
-        saveStorage();
+        saveStorage('workouts');
         updateHistoryBadge();
         renderDailyGoals();
         initBlankSession();
@@ -1409,7 +1819,10 @@
         document.getElementById('historyCountBadge').textContent = workouts.length;
       }
 
-      // History Rendering
+      // History Rendering: long histories are shown 50 at a time
+      const HISTORY_PAGE_SIZE = 50;
+      let historyLimit = HISTORY_PAGE_SIZE;
+
       function renderHistory() {
         const list = document.getElementById('historyList');
         const query = document.getElementById('historySearch').value.trim().toLowerCase();
@@ -1429,7 +1842,7 @@
         if (filtered.length === 0) {
           list.innerHTML = `
             <div class="rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 p-8 text-center">
-              <i data-lucide="calendar-off" class="mx-auto h-10 w-10 text-slate-500"></i>
+              ${icon('calendar-off', 'mx-auto h-10 w-10 text-slate-500')}
               <h3 class="mt-3 text-base font-semibold text-white">${
                 workouts.length === 0 ? 'No saved workouts yet' : 'No matching workouts'
               }</h3>
@@ -1440,21 +1853,22 @@
               }</p>
             </div>
           `;
-          if (window.lucide) window.lucide.createIcons();
           return;
         }
 
+        const hiddenCount = Math.max(0, filtered.length - historyLimit);
         list.innerHTML = filtered
+          .slice(0, historyLimit)
           .map((w) => {
             const safeWorkoutId = escapeHtml(w.id);
-            const safeWorkoutUnit = escapeHtml(w.unit || unit);
+            const safeWorkoutUnit = escapeHtml(unit); // everything is shown in the current unit
             const muscles = [...new Set(w.exercises.map((e) => e.muscle))];
             const exBreakdown = w.exercises
               .map((ex) => {
                 const isBw = Boolean(ex.isBodyweight);
-                const exVol = ex.sets.reduce((sum, s) => sum + (s.weight || 0) * (s.reps || 0), 0);
+                const exVol = exerciseVolumeInUnit(ex, w.unit);
                 const exReps = ex.sets.reduce((sum, s) => sum + (s.reps || 0), 0);
-                const setsSummary = ex.sets.map((s) => (isBw ? `BW × ${s.reps}` : `${s.weight}×${s.reps}`)).join(', ');
+                const setsSummary = ex.sets.map((s) => (isBw ? `BW × ${s.reps}` : `${displayWeight(s.weight, w.unit)}×${s.reps}`)).join(', ');
                 return `
                   <div class="flex flex-col justify-between gap-1 rounded-xl bg-slate-950/70 px-3 py-2 text-xs sm:flex-row sm:items-center">
                     <div>
@@ -1490,7 +1904,7 @@
 
                   <div class="flex items-center justify-between gap-4 sm:justify-end">
                     <div class="text-left sm:text-right">
-                      <p class="text-lg font-extrabold text-emerald-400 tabular-nums">${formatNumber(w.totalVolume)} ${safeWorkoutUnit}</p>
+                      <p class="text-lg font-extrabold text-emerald-400 tabular-nums">${formatNumber(workoutVolumeInUnit(w))} ${safeWorkoutUnit}</p>
                       <p class="text-xs text-slate-400 tabular-nums">${formatNumber(w.totalSets)} sets · ${formatNumber(w.totalReps)} reps</p>
                     </div>
                     <div class="flex items-center gap-1.5">
@@ -1500,7 +1914,7 @@
                       </button>
                       <button type="button" data-action="delete-workout" data-id="${safeWorkoutId}" title="Delete workout"
                         class="rounded-xl border border-slate-800 bg-slate-950 p-2 text-slate-400 transition hover:border-rose-500/40 hover:text-rose-400">
-                        <i data-lucide="trash-2" class="h-4 w-4"></i>
+                        ${icon('trash-2', 'h-4 w-4')}
                       </button>
                     </div>
                   </div>
@@ -1510,14 +1924,48 @@
               </article>
             `;
           })
-          .join('');
+          .join('') +
+          (hiddenCount > 0
+            ? `<button type="button" data-action="show-more" class="w-full rounded-xl border border-slate-700 bg-slate-800 px-3 py-2.5 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">Show more (${formatNumber(hiddenCount)} older)</button>`
+            : '');
 
-        if (window.lucide) window.lucide.createIcons();
+      }
+
+      // Chart.js (vendor/chart.umd.js) is only loaded the first time the Analytics tab is opened
+      let chartJsPromise = null;
+      function loadChartJs() {
+        if (window.Chart) return Promise.resolve(window.Chart);
+        if (!chartJsPromise) {
+          chartJsPromise = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = `vendor/chart.umd.js?v=${encodeURIComponent(APP_VERSION)}`;
+            script.onload = () => (window.Chart ? resolve(window.Chart) : reject(new Error('Chart.js missing')));
+            script.onerror = () => {
+              chartJsPromise = null; // allow a retry next time
+              script.remove();
+              reject(new Error('Chart.js failed to load'));
+            };
+            document.head.appendChild(script);
+          });
+        }
+        return chartJsPromise;
+      }
+      let analyticsRenderId = 0;
+
+      // Shown in the chart cards when Chart.js couldn't be loaded (e.g. offline before it was cached)
+      function showChartRetry(show) {
+        document.querySelectorAll('[data-chart-retry]').forEach((btn) => {
+          btn.classList.toggle('hidden', !show);
+          btn.classList.toggle('flex', show);
+        });
       }
 
       // Analytics Rendering
       function renderAnalytics() {
-        const totalVol = workouts.reduce((s, w) => s + (w.totalVolume || 0), 0);
+        const renderId = ++analyticsRenderId;
+        // kg and lbs workouts are converted to the current unit before adding up
+        const volumeById = new Map(workouts.map((w) => [w.id, workoutVolumeInUnit(w)]));
+        const totalVol = workouts.reduce((s, w) => s + volumeById.get(w.id), 0);
         const totalSets = workouts.reduce((s, w) => s + (w.totalSets || 0), 0);
         const avgVol = workouts.length ? totalVol / workouts.length : 0;
 
@@ -1539,101 +1987,114 @@
           .slice(-12);
 
         const trendLabels = recent.map((w) => w.date.slice(5));
-        const trendData = recent.map((w) => Math.round(w.totalVolume || 0));
-
-        if (trendChart) trendChart.destroy();
-        const trendCtx = document.getElementById('volumeTrendChart').getContext('2d');
-        trendChart = new Chart(trendCtx, {
-          type: 'bar',
-          data: {
-            labels: trendLabels,
-            datasets: [
-              {
-                label: `Volume (${unit})`,
-                data: trendData,
-                backgroundColor: 'rgba(16, 185, 129, 0.75)',
-                borderColor: '#10b981',
-                borderWidth: 1,
-                borderRadius: 6
-              }
-            ]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-              legend: { display: false },
-              tooltip: {
-                callbacks: {
-                  label: (ctx) => `${formatNumber(ctx.parsed.y)} ${unit}`
-                }
-              }
-            },
-            scales: {
-              x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 11 } } },
-              y: {
-                beginAtZero: true,
-                grid: { color: 'rgba(148, 163, 184, 0.12)' },
-                ticks: { color: '#94a3b8', font: { size: 11 } }
-              }
-            }
-          }
-        });
-
-        // 2. Volume by Muscle Group
-        const muscleMap = {};
-        MUSCLE_GROUPS.forEach((m) => (muscleMap[m] = 0));
-        workouts.forEach((w) => {
-          w.exercises.forEach((ex) => {
-            const exVol = ex.sets.reduce((sum, s) => sum + (s.weight || 0) * (s.reps || 0), 0);
-            muscleMap[ex.muscle] = (muscleMap[ex.muscle] || 0) + exVol;
-          });
-        });
-
-        const activeMuscles = Object.entries(muscleMap).filter(([, v]) => v > 0);
-        if (muscleChart) muscleChart.destroy();
-        const muscleCtx = document.getElementById('muscleVolumeChart').getContext('2d');
-        muscleChart = new Chart(muscleCtx, {
-          type: 'doughnut',
-          data: {
-            labels: activeMuscles.map(([m]) => m),
-            datasets: [
-              {
-                data: activeMuscles.map(([, v]) => Math.round(v)),
-                backgroundColor: ['#10b981', '#3b82f6', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#64748b'],
-                borderColor: '#0f172a',
-                borderWidth: 2
-              }
-            ]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-              legend: {
-                position: 'right',
-                labels: { color: '#cbd5e1', boxWidth: 12, font: { size: 11 } }
-              },
-              tooltip: {
-                callbacks: {
-                  label: (ctx) => `${ctx.label}: ${formatNumber(ctx.parsed)} ${unit}`
-                }
-              }
-            }
-          }
-        });
+        const trendData = recent.map((w) => Math.round(volumeById.get(w.id)));
 
         renderPRTable();
+        showChartRetry(false);
+        if (window.Chart) {
+          drawCharts();
+        } else {
+          loadChartJs()
+            .then(() => {
+              // skip if the tab was re-rendered or left while Chart.js was loading
+              if (renderId === analyticsRenderId && activeTab === 'analytics') drawCharts();
+            })
+            .catch(() => {
+              if (renderId === analyticsRenderId) showChartRetry(true);
+            });
+        }
+
+        function drawCharts() {
+          if (trendChart) trendChart.destroy();
+          const trendCtx = document.getElementById('volumeTrendChart').getContext('2d');
+          trendChart = new Chart(trendCtx, {
+            type: 'bar',
+            data: {
+              labels: trendLabels,
+              datasets: [
+                {
+                  label: `Volume (${unit})`,
+                  data: trendData,
+                  backgroundColor: 'rgba(16, 185, 129, 0.75)',
+                  borderColor: '#10b981',
+                  borderWidth: 1,
+                  borderRadius: 6
+                }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  callbacks: {
+                    label: (ctx) => `${formatNumber(ctx.parsed.y)} ${unit}`
+                  }
+                }
+              },
+              scales: {
+                x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 11 } } },
+                y: {
+                  beginAtZero: true,
+                  grid: { color: 'rgba(148, 163, 184, 0.12)' },
+                  ticks: { color: '#94a3b8', font: { size: 11 } }
+                }
+              }
+            }
+          });
+
+          // 2. Volume by Muscle Group
+          const muscleMap = new Map(MUSCLE_GROUPS.map((m) => [m, 0]));
+          workouts.forEach((w) => {
+            w.exercises.forEach((ex) => {
+              muscleMap.set(ex.muscle, (muscleMap.get(ex.muscle) || 0) + exerciseVolumeInUnit(ex, w.unit));
+            });
+          });
+
+          const activeMuscles = [...muscleMap.entries()].filter(([, v]) => v > 0);
+          if (muscleChart) muscleChart.destroy();
+          const muscleCtx = document.getElementById('muscleVolumeChart').getContext('2d');
+          muscleChart = new Chart(muscleCtx, {
+            type: 'doughnut',
+            data: {
+              labels: activeMuscles.map(([m]) => m),
+              datasets: [
+                {
+                  data: activeMuscles.map(([, v]) => Math.round(v)),
+                  backgroundColor: ['#10b981', '#3b82f6', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#64748b'],
+                  borderColor: '#0f172a',
+                  borderWidth: 2
+                }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: {
+                  position: 'right',
+                  labels: { color: '#cbd5e1', boxWidth: 12, font: { size: 11 } }
+                },
+                tooltip: {
+                  callbacks: {
+                    label: (ctx) => `${ctx.label}: ${formatNumber(ctx.parsed)} ${unit}`
+                  }
+                }
+              }
+            }
+          });
+        }
       }
 
       function renderPRTable() {
-        const prMap = {};
+        const prMap = new Map(); // a Map, so names like "__proto__" are just names
         workouts.forEach((w) => {
           w.exercises.forEach((ex) => {
             const key = ex.name.trim().toLowerCase();
             const isBw = Boolean(ex.isBodyweight);
-            if (!prMap[key]) {
-              prMap[key] = {
+            if (!prMap.has(key)) {
+              prMap.set(key, {
                 name: ex.name.trim(),
                 muscle: ex.muscle,
                 isBodyweight: isBw,
@@ -1643,13 +2104,13 @@
                 totalSets: 0,
                 totalReps: 0,
                 totalVolume: 0
-              };
+              });
             }
-            const rec = prMap[key];
+            const rec = prMap.get(key);
             ex.sets.forEach((s) => {
-              const wt = s.weight || 0;
+              const wt = ex.isBodyweight ? 0 : convertWeight(s.weight || 0, w.unit); // rounded like the hints, for display
               const rp = s.reps || 0;
-              const sv = wt * rp;
+              const sv = (ex.isBodyweight ? 0 : convertWeightExact(s.weight || 0, w.unit)) * rp;
               if (wt > rec.maxWeight) rec.maxWeight = wt;
               if (sv > rec.bestSetVol) rec.bestSetVol = sv;
               if (rp > rec.bestSetReps) rec.bestSetReps = rp;
@@ -1661,7 +2122,7 @@
         });
 
         const filter = document.getElementById('prSearch').value.trim().toLowerCase();
-        const rows = Object.values(prMap)
+        const rows = [...prMap.values()]
           .filter((r) => !filter || r.name.toLowerCase().includes(filter) || r.muscle.toLowerCase().includes(filter))
           .sort((a, b) => b.totalVolume - a.totalVolume);
 
@@ -1678,7 +2139,7 @@
               <tr class="hover:bg-slate-800/40">
                 <td class="py-2.5 pr-3 font-semibold text-white">${escapeHtml(r.name)}</td>
                 <td class="px-3 py-2.5"><span class="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300">${escapeHtml(r.muscle)}</span></td>
-                <td class="px-3 py-2.5 text-right text-slate-200">${r.isBodyweight && r.maxWeight === 0 ? '<span class="text-amber-300 font-semibold">BW</span>' : `${formatNumber(r.maxWeight)} ${safeUnit}`}</td>
+                <td class="px-3 py-2.5 text-right text-slate-200">${r.isBodyweight && r.maxWeight === 0 ? '<span class="text-amber-300 font-semibold">BW</span>' : `${formatWeight(r.maxWeight)} ${safeUnit}`}</td>
                 <td class="px-3 py-2.5 text-right text-slate-200">${r.isBodyweight && r.bestSetVol === 0 ? `${formatNumber(r.bestSetReps)} reps` : `${formatNumber(r.bestSetVol)} ${safeUnit}`}</td>
                 <td class="px-3 py-2.5 text-right text-slate-300">${formatNumber(r.totalSets)}</td>
                 <td class="py-2.5 pl-3 text-right font-bold ${r.isBodyweight && r.totalVolume === 0 ? 'text-amber-300' : 'text-emerald-400'}">${r.isBodyweight && r.totalVolume === 0 ? `${formatNumber(r.totalReps)} reps` : `${formatNumber(r.totalVolume)} ${safeUnit}`}</td>
@@ -1757,7 +2218,7 @@
 
         workouts = [...samples, ...workouts].slice(0, MAX_WORKOUTS);
         workouts.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-        saveStorage();
+        saveStorage('workouts');
         updateHistoryBadge();
         if (activeTab === 'history') renderHistory();
         if (activeTab === 'analytics') renderAnalytics();
@@ -1765,25 +2226,8 @@
       }
 
       // Event Listeners
-      document.getElementById('unitLbsBtn').addEventListener('click', () => {
-        unit = 'lbs';
-        saveStorage();
-        renderUnitToggle();
-        renderCardio();
-        renderSession();
-        if (activeTab === 'history') renderHistory();
-        if (activeTab === 'analytics') renderAnalytics();
-      });
-
-      document.getElementById('unitKgBtn').addEventListener('click', () => {
-        unit = 'kg';
-        saveStorage();
-        renderUnitToggle();
-        renderCardio();
-        renderSession();
-        if (activeTab === 'history') renderHistory();
-        if (activeTab === 'analytics') renderAnalytics();
-      });
+      document.getElementById('unitLbsBtn').addEventListener('click', () => setUnit('lbs'));
+      document.getElementById('unitKgBtn').addEventListener('click', () => setUnit('kg'));
 
       document.querySelectorAll('.tab-btn').forEach((btn) => {
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -1817,6 +2261,11 @@
           const ex = sessionExercises.find((x) => x.id === e.target.dataset.exId);
           if (ex) {
             ex.name = e.target.value;
+            // Until a preset is picked in this card, its time follows the name: the time remembered
+            // for exactly this name, else the default (so "Squat" -> "Squat Jumps" doesn't keep Squat's time)
+            if (!ex.restPicked) ex.restSec = restFor(ex.name);
+            const restCard = e.target.closest('[data-ex-card]');
+            if (restCard) patchRestRow(restCard, ex); // also updates the accessible labels
             if (!ex.manualBwOverride && isBodyweightName(ex.name) && !ex.isBodyweight) {
               ex.isBodyweight = true;
               renderSession();
@@ -1868,6 +2317,27 @@
         if (!btn) return;
         const action = btn.dataset.action;
 
+        if (action === 'rest-preset' || action === 'rest-start') {
+          const ex = sessionExercises.find((x) => x.id === btn.dataset.exId);
+          if (!ex) return;
+          if (action === 'rest-start') {
+            startRest(ex.restSec, ex.id);
+            return;
+          }
+          const sec = sanitizeRestSeconds(btn.dataset.sec, rest.duration);
+          const changed = sec !== ex.restSec;
+          ex.restSec = sec;
+          ex.restPicked = true;
+          rest.duration = sec; // new exercises start with the last time picked
+          saveRestSettings();
+          if (ex.name.trim()) rememberRest(ex.name, sec);
+          const card = btn.closest('[data-ex-card]');
+          if (card) patchRestRow(card, ex);
+          // this card's rest is running: restart with the new time (tapping the selected time again does nothing)
+          if (changed && rest.endsAt && rest.exId === ex.id) startRest(sec, ex.id);
+          return;
+        }
+
         if (action === 'add-set') {
           const ex = sessionExercises.find((x) => x.id === btn.dataset.exId);
           if (!ex) return;
@@ -1899,8 +2369,14 @@
           const s = ex && ex.sets.find((x) => x.id === row.dataset.setId);
           if (s) {
             s.done = !s.done;
-            renderSession();
-            if (s.done && rest.autoStart) startRest();
+            // only the row's look changes (totals don't depend on "done"), so patch it instead of re-rendering
+            const done = s.done;
+            ['border-emerald-500/35', 'bg-emerald-500/5'].forEach((c) => row.classList.toggle(c, done));
+            ['border-slate-800/80', 'bg-slate-950/70'].forEach((c) => row.classList.toggle(c, !done));
+            ['bg-emerald-500/20', 'text-emerald-400'].forEach((c) => btn.classList.toggle(c, done));
+            ['text-slate-500', 'hover:bg-slate-800', 'hover:text-slate-200'].forEach((c) => btn.classList.toggle(c, !done));
+            scheduleDraftSave();
+            if (s.done && rest.autoStart) startRest(ex.restSec, ex.id);
           }
         } else if (action === 'use-last') {
           const ex = sessionExercises.find((x) => x.id === btn.dataset.exId);
@@ -1925,17 +2401,33 @@
       });
 
       // History actions
-      document.getElementById('historySearch').addEventListener('input', renderHistory);
-      document.getElementById('historyMuscleFilter').addEventListener('change', renderHistory);
+      let historySearchTimer = null;
+      document.getElementById('historySearch').addEventListener('input', () => {
+        clearTimeout(historySearchTimer);
+        historySearchTimer = setTimeout(() => {
+          historyLimit = HISTORY_PAGE_SIZE;
+          renderHistory();
+        }, 150);
+      });
+      document.getElementById('historyMuscleFilter').addEventListener('change', () => {
+        historyLimit = HISTORY_PAGE_SIZE;
+        renderHistory();
+      });
       document.getElementById('historyList').addEventListener('click', (e) => {
         const btn = e.target.closest('[data-action]');
         if (!btn) return;
         const id = btn.dataset.id;
 
+        if (btn.dataset.action === 'show-more') {
+          historyLimit += HISTORY_PAGE_SIZE;
+          renderHistory();
+          return;
+        }
+
         if (btn.dataset.action === 'delete-workout') {
           openConfirm('Delete workout?', 'This workout will be permanently removed from your history.', () => {
             workouts = workouts.filter((w) => w.id !== id);
-            saveStorage();
+            saveStorage('workouts');
             updateHistoryBadge();
             renderHistory();
             showToast('Workout deleted');
@@ -1951,7 +2443,14 @@
             name: ex.name,
             muscle: ex.muscle,
             isBodyweight: Boolean(ex.isBodyweight),
-            sets: ex.sets.map((s) => ({ id: uid(), weight: s.weight, reps: s.reps, done: false }))
+            restSec: restFor(ex.name),
+            restPicked: false,
+            sets: ex.sets.map((s) => ({
+              id: uid(),
+              weight: ex.isBodyweight ? '' : displayWeight(s.weight, w.unit),
+              reps: String(s.reps),
+              done: false
+            }))
           }));
           renderSession();
           switchTab('log');
@@ -1961,13 +2460,16 @@
 
       // Analytics actions
       document.getElementById('prSearch').addEventListener('input', renderPRTable);
+      document.getElementById('analyticsChartsWrap').addEventListener('click', (e) => {
+        if (e.target.closest('[data-chart-retry]')) renderAnalytics();
+      });
       document.getElementById('goToLogBtn').addEventListener('click', () => switchTab('log'));
       document.getElementById('loadSampleBtnHistory').addEventListener('click', loadSampleWorkouts);
       document.getElementById('loadSampleBtnAnalytics').addEventListener('click', loadSampleWorkouts);
 
       // Export & Import JSON
       document.getElementById('exportBtn').addEventListener('click', () => {
-        const blob = new Blob([JSON.stringify({ unit, workouts, dailyGoals, dailyLogs, cardioLogs }, null, 2)], { type: 'application/json' });
+        const blob = new Blob([JSON.stringify({ unit, workouts, dailyGoals, dailyLogs, cardioLogs, restByExercise: Object.fromEntries(restByExercise), restSettings: { duration: rest.duration, autoStart: rest.autoStart } }, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -1989,29 +2491,56 @@
         }
         const reader = new FileReader();
         reader.onload = () => {
+          // Read everything into temporaries first; nothing is replaced until you confirm
+          let parsed;
           try {
-            const parsed = JSON.parse(reader.result);
-            const rawWorkouts = Array.isArray(parsed) ? parsed : parsed && parsed.workouts;
-            if (!Array.isArray(rawWorkouts)) throw new Error('Invalid format');
+            parsed = JSON.parse(reader.result);
+          } catch (err) {
+            showToast('Could not read JSON file.', true);
+            return;
+          }
+          const rawWorkouts = Array.isArray(parsed) ? parsed : parsed && parsed.workouts;
+          if (!Array.isArray(rawWorkouts)) {
+            showToast('Import failed: this file has no workouts list.', true);
+            return;
+          }
+          const isFullExport = parsed && !Array.isArray(parsed) && typeof parsed === 'object';
+          const next = { unit, dailyGoals, dailyLogs, cardioLogs };
+          if (isFullExport) {
+            if (parsed.unit !== undefined) next.unit = sanitizeUnit(parsed.unit, ['lbs', 'kg'], unit);
+            if (Array.isArray(parsed.dailyGoals)) next.dailyGoals = sanitizeDailyGoals(parsed.dailyGoals);
+            if (parsed.dailyLogs && typeof parsed.dailyLogs === 'object') next.dailyLogs = sanitizeDailyLogs(parsed.dailyLogs);
+            if (Array.isArray(parsed.cardioLogs)) next.cardioLogs = sanitizeCardioLogs(parsed.cardioLogs, next.unit);
+            // rest times (files exported before this existed simply don't have these)
+            if (parsed.restByExercise && typeof parsed.restByExercise === 'object' && !Array.isArray(parsed.restByExercise)) next.restByExercise = sanitizeRestByExercise(parsed.restByExercise);
+            const importedRest = sanitizeRestSettings(parsed.restSettings);
+            if (importedRest) next.restSettings = importedRest;
+          }
+          const nextWorkouts = sanitizeWorkouts(rawWorkouts, next.unit);
+          nextWorkouts.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
 
-            if (parsed && !Array.isArray(parsed) && typeof parsed === 'object') {
-              if (parsed.unit !== undefined) {
-                unit = sanitizeUnit(parsed.unit, ['lbs', 'kg'], unit);
-              }
-              if (Array.isArray(parsed.dailyGoals)) {
-                dailyGoals = sanitizeDailyGoals(parsed.dailyGoals);
-              }
-              if (parsed.dailyLogs && typeof parsed.dailyLogs === 'object') {
-                dailyLogs = sanitizeDailyLogs(parsed.dailyLogs);
-              }
-              if (Array.isArray(parsed.cardioLogs)) {
-                cardioLogs = sanitizeCardioLogs(parsed.cardioLogs);
-              }
+          if (rawWorkouts.length > 0 && nextWorkouts.length === 0) {
+            showToast('Import failed: no valid workouts found in this file. Nothing was changed.', true);
+            return;
+          }
+
+          const commit = () => {
+            const previousUnit = unit;
+            unit = next.unit;
+            convertSessionWeights(previousUnit); // the in-progress workout follows the imported unit
+            dailyGoals = next.dailyGoals;
+            dailyLogs = next.dailyLogs;
+            cardioLogs = next.cardioLogs;
+            workouts = nextWorkouts;
+            if (next.restByExercise) {
+              restByExercise = next.restByExercise;
+              saveRestByExercise();
             }
-
-            workouts = sanitizeWorkouts(rawWorkouts);
-            workouts.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
-
+            if (next.restSettings) {
+              Object.assign(rest, next.restSettings);
+              saveRestSettings();
+              renderRestSettings();
+            }
             saveStorage();
             renderUnitToggle();
             updateHistoryBadge();
@@ -2021,9 +2550,15 @@
             if (activeTab === 'history') renderHistory();
             if (activeTab === 'analytics') renderAnalytics();
             showToast(`Imported ${formatNumber(workouts.length)} workouts`);
-          } catch (err) {
-            showToast('Could not read JSON file.', true);
-          }
+          };
+          const plural = (n) => `${formatNumber(n)} workout${n === 1 ? '' : 's'}`;
+          openConfirm(
+            'Replace your data?',
+            `Replace your ${plural(workouts.length)} with ${plural(nextWorkouts.length)} from this file?` +
+              (isFullExport ? ' Daily goals and cardio in the file replace yours too.' : '') +
+              ' Tip: Export first if you want a backup.',
+            commit
+          );
         };
         reader.readAsText(file);
         e.target.value = '';
@@ -2037,22 +2572,30 @@
       });
 
       // Daily Bodyweight Goals Logic
-      function getGoalRepsForToday(goal) {
-        const today = todayISO();
-        const quickReps = (dailyLogs[today] && dailyLogs[today][goal.id]) || 0;
-        const goalKey = goal.name.trim().toLowerCase().replace(/[-\s]+/g, '');
-        let workoutReps = 0;
+      // "Push-Ups", "push ups" and "pushup" all become "pushup"
+      function goalMatchKey(name) {
+        return normalizeExName(name).replace(/[-\s]+/g, '').replace(/s$/, '');
+      }
+
+      // Today's bodyweight reps per exercise name, worked out once per render
+      // (exact name match, bodyweight sets only: weighted "Squats" don't count toward "Bodyweight Squats")
+      function todaysBodyweightReps(today) {
+        const byName = new Map();
         workouts.forEach((w) => {
           if (w.date !== today) return;
           w.exercises.forEach((ex) => {
-            const exKey = ex.name.trim().toLowerCase().replace(/[-\s]+/g, '');
-            if (exKey === goalKey || exKey.includes(goalKey) || goalKey.includes(exKey)) {
-              ex.sets.forEach((s) => {
-                workoutReps += Math.max(0, parseInt(s.reps, 10) || 0);
-              });
-            }
+            if (!ex.isBodyweight) return;
+            const key = goalMatchKey(ex.name);
+            const reps = ex.sets.reduce((sum, s) => sum + Math.max(0, parseInt(s.reps, 10) || 0), 0);
+            byName.set(key, (byName.get(key) || 0) + reps);
           });
         });
+        return byName;
+      }
+
+      function getGoalRepsForToday(goal, today, repsByName) {
+        const quickReps = (dailyLogs[today] && dailyLogs[today][goal.id]) || 0;
+        const workoutReps = repsByName.get(goalMatchKey(goal.name)) || 0;
         return { quickReps, workoutReps, total: quickReps + workoutReps };
       }
 
@@ -2067,14 +2610,14 @@
               No daily bodyweight goals active. Tap <span class="font-semibold text-slate-200">+ Add Goal</span> above anytime if you want to track daily reps.
             </div>
           `;
-          if (window.lucide) window.lucide.createIcons();
           return;
         }
 
+        const repsByName = todaysBodyweightReps(today);
         container.innerHTML = dailyGoals
           .map((goal) => {
             const safeGoalId = escapeHtml(goal.id);
-            const { quickReps, workoutReps, total } = getGoalRepsForToday(goal);
+            const { quickReps, workoutReps, total } = getGoalRepsForToday(goal, today, repsByName);
             const target = Math.max(1, parseInt(goal.target, 10) || 100);
             const pct = Math.min(100, Math.round((total / target) * 100));
             const hit = total >= target;
@@ -2095,10 +2638,10 @@
                   <div class="flex items-center gap-1">
                     ${
                       quickReps > 0
-                        ? `<button type="button" data-goal-action="reset-today" data-goal-id="${safeGoalId}" title="Reset quick-logged reps for today" class="rounded-lg p-1 text-slate-500 transition hover:bg-slate-800 hover:text-slate-200"><i data-lucide="rotate-ccw" class="h-3.5 w-3.5"></i></button>`
+                        ? `<button type="button" data-goal-action="reset-today" data-goal-id="${safeGoalId}" title="Reset quick-logged reps for today" class="rounded-lg p-1 text-slate-500 transition hover:bg-slate-800 hover:text-slate-200">${icon('rotate-ccw', 'h-3.5 w-3.5')}</button>`
                         : ''
                     }
-                    <button type="button" data-goal-action="delete-goal" data-goal-id="${safeGoalId}" title="Remove goal" class="rounded-lg p-1 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400"><i data-lucide="x" class="h-3.5 w-3.5"></i></button>
+                    <button type="button" data-goal-action="delete-goal" data-goal-id="${safeGoalId}" title="Remove goal" class="rounded-lg p-1 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400">${icon('x', 'h-3.5 w-3.5')}</button>
                   </div>
                 </div>
 
@@ -2120,7 +2663,6 @@
           })
           .join('');
 
-        if (window.lucide) window.lucide.createIcons();
       }
 
       let goalDrafts = [];
@@ -2145,14 +2687,13 @@
                     class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none sm:w-32" />
                   <button type="button" data-draft-action="save" class="rounded-lg bg-emerald-500/20 px-2.5 py-1.5 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/30">Save</button>
                   <button type="button" data-draft-action="remove" title="Remove row" class="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-400">
-                    <i data-lucide="x" class="h-3.5 w-3.5"></i>
+                    ${icon('x', 'h-3.5 w-3.5')}
                   </button>
                 </div>
               </div>
             `
           )
           .join('');
-        if (window.lucide) window.lucide.createIcons();
       }
 
       document.getElementById('toggleAddGoalBtn').addEventListener('click', () => {
@@ -2181,7 +2722,7 @@
           dailyGoals.push({ id: 'goal_' + uid(), name: sanitizeText(d.name, 80), target });
         });
         goalDrafts = [];
-        saveStorage();
+        saveStorage('goals');
         renderGoalDrafts();
         renderDailyGoals();
         showToast(`Added ${valid.length} daily goal${valid.length > 1 ? 's' : ''}`);
@@ -2219,7 +2760,7 @@
           const target = sanitizeNumber(draft.target, { min: 1, max: 100000, integer: true, fallback: 100 });
           dailyGoals.push({ id: 'goal_' + uid(), name: cleanName, target });
           goalDrafts = goalDrafts.filter((d) => d.id !== draftId);
-          saveStorage();
+          saveStorage('goals');
           renderGoalDrafts();
           renderDailyGoals();
           showToast(`Added daily goal: ${cleanName} (${formatNumber(target)}/day)`);
@@ -2240,7 +2781,7 @@
           if (reps <= 0) return;
           if (!dailyLogs[today]) dailyLogs[today] = Object.create(null);
           dailyLogs[today][goalId] = (dailyLogs[today][goalId] || 0) + reps;
-          saveStorage();
+          saveStorage('logs');
           renderDailyGoals();
         } else if (action === 'add-custom') {
           const goalCard = btn.closest('[data-goal-id]');
@@ -2250,12 +2791,12 @@
           if (!dailyLogs[today]) dailyLogs[today] = Object.create(null);
           dailyLogs[today][goalId] = (dailyLogs[today][goalId] || 0) + reps;
           input.value = '';
-          saveStorage();
+          saveStorage('logs');
           renderDailyGoals();
         } else if (action === 'reset-today') {
           if (dailyLogs[today]) {
             delete dailyLogs[today][goalId];
-            saveStorage();
+            saveStorage('logs');
             renderDailyGoals();
           }
         } else if (action === 'delete-goal') {
@@ -2265,7 +2806,7 @@
             `Remove "${goal ? goal.name : 'this goal'}" from your Daily Bodyweight Goals?`,
             () => {
               dailyGoals = dailyGoals.filter((g) => g.id !== goalId);
-              saveStorage();
+              saveStorage('goals');
               renderDailyGoals();
               showToast('Daily goal removed');
             }
@@ -2307,13 +2848,12 @@
                   <span class="rounded-md bg-slate-800/80 px-2 py-0.5 text-[11px] font-medium text-slate-400 tabular-nums">${escapeHtml(stamp)}</span>
                 </div>
                 <button type="button" data-cardio-delete="${escapeHtml(c.id)}" title="Remove cardio entry" class="rounded-lg p-1 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400">
-                  <i data-lucide="x" class="h-3.5 w-3.5"></i>
+                  ${icon('x', 'h-3.5 w-3.5')}
                 </button>
               </div>
             `;
           })
           .join('');
-        if (window.lucide) window.lucide.createIcons();
       }
 
       function submitCardio() {
@@ -2336,7 +2876,7 @@
         });
         if (cardioLogs.length > MAX_CARDIO) cardioLogs = cardioLogs.slice(0, MAX_CARDIO);
         valEl.value = '';
-        saveStorage();
+        saveStorage('cardio');
         renderCardio();
         showToast(`Logged ${val} ${metric === 'distance' ? distUnit : 'min'} cardio`);
       }
@@ -2353,25 +2893,16 @@
         if (!btn) return;
         const id = btn.dataset.cardioDelete;
         cardioLogs = cardioLogs.filter((c) => c.id !== id);
-        saveStorage();
+        saveStorage('cardio');
         renderCardio();
         showToast('Cardio entry removed');
       });
 
       // Rest timer controls
-      document.getElementById('restPresets').addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-rest-preset]');
-        if (!btn) return;
-        rest.duration = Number(btn.dataset.restPreset);
-        saveRestSettings();
-        renderRestSettings();
-        if (rest.endsAt) startRest(rest.duration);
-      });
       document.getElementById('restAutoStart').addEventListener('change', (e) => {
         rest.autoStart = e.target.checked;
         saveRestSettings();
       });
-      document.getElementById('restStartBtn').addEventListener('click', () => startRest());
       document.getElementById('restMinusBtn').addEventListener('click', () => adjustRest(-15));
       document.getElementById('restPlusBtn').addEventListener('click', () => adjustRest(15));
       document.getElementById('restStopBtn').addEventListener('click', stopRest);
@@ -2380,21 +2911,139 @@
         if (!document.hidden && rest.endsAt) updateRestBar();
       });
 
+      // Keep the in-progress workout safe: save on every change and when the app is hidden
+      const logTabEl = document.getElementById('tab-log');
+      ['input', 'change', 'click'].forEach((type) => logTabEl.addEventListener(type, scheduleDraftSave));
+      window.addEventListener('pagehide', saveDraftNow);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) saveDraftNow();
+      });
+
+      // A home-screen app can stay open for days: follow the date when it changes
+      let lastSeenToday = todayISO();
+      function checkDayRollover() {
+        const today = todayISO();
+        if (today === lastSeenToday) return;
+        const previous = lastSeenToday;
+        lastSeenToday = today;
+        const dateEl = document.getElementById('workoutDate');
+        if (autoDate === previous && dateEl.value === previous) {
+          dateEl.value = today;
+          autoDate = today;
+          scheduleDraftSave();
+        }
+        renderDailyGoals();
+        renderCardio();
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) checkDayRollover();
+      });
+
       // Init
       loadStorage();
       loadRestSettings();
+      loadRestByExercise();
       renderRestSettings();
+      restoreRunningRest();
       renderUnitToggle();
       updateHistoryBadge();
       renderDailyGoals();
       renderCardio();
-      initBlankSession();
+      if (!restoreDraft()) initBlankSession();
       switchTab('log');
+      document.getElementById('appVersion').textContent = `IronLog v${APP_VERSION}`;
+      if (storageProblem) showToast('Some saved data could not be read. A backup copy was kept in this browser.', true);
 
-      // Offline support (needs http(s); skipped when opened as a local file)
+      // Offline support + updates (needs http(s); skipped when opened as a local file)
       if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('sw.js').catch(() => {});
+        const UPDATE_CHECK_EVERY_MS = 30 * 60 * 1000;
+        const RELOAD_GUARD_KEY = 'ironlog_update_reload_at';
+        const hadController = Boolean(navigator.serviceWorker.controller);
+        let registration = null;
+        let lastUpdateCheck = Date.now(); // opening the app already checks for a new version
+        let updatePending = false;
+        let reloading = false;
+
+        const checkForUpdate = (force) => {
+          if (!registration || (!force && Date.now() - lastUpdateCheck < UPDATE_CHECK_EVERY_MS)) return;
+          lastUpdateCheck = Date.now();
+          registration.update().catch(() => {});
+        };
+
+        // Reload into the new version, but never in the middle of a rest (the bell needs this page)
+        const applyUpdate = () => {
+          if (!updatePending || reloading) return;
+          if (rest.endsAt) {
+            setTimeout(applyUpdate, 8000);
+            return;
+          }
+          try {
+            const last = Number(sessionStorage.getItem(RELOAD_GUARD_KEY)) || 0;
+            if (Date.now() - last < 15000) return; // just reloaded for an update: don't loop
+          } catch (e) {
+            // sessionStorage blocked: the in-page flag below still prevents a loop
+          }
+          reloading = true;
+          saveDraftNow();
+          showToast('Updated — reloading');
+          setTimeout(() => {
+            if (rest.endsAt) {
+              // a rest was started during the countdown: wait for it to end
+              reloading = false;
+              setTimeout(applyUpdate, 8000);
+              return;
+            }
+            saveDraftNow();
+            try {
+              sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()));
+            } catch (e) {
+              // ignore
+            }
+            location.reload();
+          }, document.hidden ? 0 : 900);
+        };
+
+        // Ask the service worker now in charge which version it is
+        const askWorkerVersion = () =>
+          new Promise((resolve) => {
+            const worker = navigator.serviceWorker.controller;
+            if (!worker || typeof MessageChannel === 'undefined') return resolve(null);
+            const channel = new MessageChannel();
+            const timer = setTimeout(() => resolve(null), 3000);
+            channel.port1.onmessage = (e) => {
+              clearTimeout(timer);
+              resolve(e.data && e.data.version != null ? String(e.data.version) : null);
+            };
+            worker.postMessage({ type: 'GET_VERSION' }, [channel.port2]);
+          });
+
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          // The first install also fires this; only a replaced version needs a reload.
+          if (!hadController) return;
+          askWorkerVersion().then((workerVersion) => {
+            // This page already is the new version (it came straight from the network): no reload
+            if (workerVersion === APP_VERSION) return;
+            updatePending = true;
+            applyUpdate();
+          });
+        });
+
+        // Registered once the page has loaded, so the offline download doesn't slow the first visit
+        const register = () => {
+          navigator.serviceWorker
+            .register('sw.js', { updateViaCache: 'none' })
+            .then((reg) => {
+              registration = reg;
+              setTimeout(() => checkForUpdate(true), 5000);
+            })
+            .catch(() => {});
+        };
+        if (document.readyState === 'complete') register();
+        else window.addEventListener('load', register);
+
+        // iOS resumes a frozen home-screen app without reloading it, so check on resume too
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) checkForUpdate(false);
         });
       }
     })();
