@@ -10,8 +10,13 @@ const INDEX_URL = new URL('./index.html', self.location).href;
 const SCOPE_PATH = new URL('./', self.location).pathname; // e.g. /IronLogs/
 const NAV_TIMEOUT_MS = 3000;
 
+// Everything the app needs, all served from this site (no CDNs).
+// Add new files here when you add them to the repo.
 const APP_SHELL = [
   './index.html',
+  './styles.css',
+  './fonts/inter-latin-wght-normal.woff2',
+  './vendor/chart.umd.js',
   './manifest.webmanifest',
   './icons/logo-96.png',
   './icons/icon-maskable-512.png',
@@ -20,37 +25,6 @@ const APP_SHELL = [
   './icons/apple-touch-icon.png'
 ];
 
-// Third-party scripts/styles the page loads from CDNs.
-const CDN_ASSETS = [
-  'https://cdn.tailwindcss.com/3.4.17',
-  'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
-  'https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js',
-  'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap'
-];
-
-const RUNTIME_HOSTS = new Set([
-  'cdn.tailwindcss.com',
-  'cdn.jsdelivr.net',
-  'unpkg.com',
-  'fonts.googleapis.com',
-  'fonts.gstatic.com'
-]);
-
-async function precacheCdn(cache, url) {
-  try {
-    const res = await fetch(url, { mode: 'cors', credentials: 'omit', cache: 'reload' });
-    if (res.ok) return cache.put(url, res);
-  } catch (e) {
-    // fall through to no-cors
-  }
-  try {
-    const res = await fetch(url, { mode: 'no-cors', credentials: 'omit', cache: 'reload' });
-    await cache.put(url, res);
-  } catch (e) {
-    // Offline during install: it will be cached on first successful load instead.
-  }
-}
-
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
@@ -58,7 +32,6 @@ self.addEventListener('install', (event) => {
       // cache: 'reload' skips the browser's HTTP cache (GitHub Pages sends max-age=600),
       // so the new version is filled with the new files, not stale copies of the old ones.
       await cache.addAll(APP_SHELL.map((u) => new Request(u, { cache: 'reload' })));
-      await Promise.all(CDN_ASSETS.map((url) => precacheCdn(cache, url)));
       await self.skipWaiting();
     })()
   );
@@ -115,16 +88,16 @@ async function handleAppNavigation(event) {
 
 // Files the page uses: answer from cache immediately (fast on bad gym Wi-Fi) and
 // refresh the cache in the background.
-async function handleAsset(event, sameOrigin) {
+async function handleAsset(event) {
   const req = event.request;
   const cache = await caches.open(CACHE_VERSION);
   const cached = await cache.match(req);
 
-  const network = fetch(req, sameOrigin ? { cache: 'no-cache' } : undefined)
+  // no-cache: revalidate with the server instead of trusting the HTTP cache
+  const network = fetch(req, { cache: 'no-cache' })
     .then((res) => {
-      // Never replace a good copy with an error. Opaque (no-cors) responses hide their
-      // status, so they are only stored when nothing is cached yet.
-      if (res && (res.ok || (res.type === 'opaque' && !cached))) {
+      // Never replace a good copy with an error response.
+      if (res && res.ok && res.type === 'basic') {
         return cache.put(req, res.clone()).catch(() => {}).then(() => res);
       }
       return res;
@@ -155,6 +128,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (!sameOrigin && !RUNTIME_HOSTS.has(url.hostname)) return;
-  event.respondWith(handleAsset(event, sameOrigin));
+  if (!sameOrigin) return;
+  event.respondWith(handleAsset(event));
 });
