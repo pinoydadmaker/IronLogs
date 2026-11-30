@@ -8,6 +8,7 @@ personal workout logs
 - **Rest timer**: each exercise has its own rest time — pick 1:00 / 1:30 / 2:00 / 3:00 right under the exercise name, or tap **Start** there. With "Auto-start when a set is checked" (in Session Details) on, ticking a set starts that exercise's rest. The time you pick is remembered per exercise for your next workout. ±15s, a boxing-bell "ding-ding-ding" and a vibration when rest is over
 - **Works offline / installable**: after the first visit the app loads with no internet connection and can be added to your home screen
 - All data is stored in your browser; use **Export** for backups. A workout you're in the middle of is saved as you go, so it survives the app being closed
+- **New app icon on iPhone**: iOS never updates the icon of an app already on the Home Screen, so older installs show a one-time card in the Log tab explaining how to get it (Export → remove the app → add it again from Safari → Import). New installs never see it
 - Fast and private: everything (styles, font, charts, icons) is served from this site — no CDNs or third-party requests
 
 ## Using it on your phone
@@ -22,9 +23,9 @@ Offline mode needs the app served over `https://` (it won't work by opening `ind
 When you change the app's files, bump the version number in **two** places (use the same number in both):
 
 - `VERSION` at the top of `sw.js`
-- the `?v=` number on the `styles.css` link in the `<head>` of `index.html` (e.g. `styles.css?v=6`); the page reads its version from there
+- the `?v=` number on the `styles.css` link in the `<head>` of `index.html` (e.g. `styles.css?v=7`); the page reads its version from there
 
-Phones pick the new version up the next time the app is opened or brought back to the foreground (a short "Updated — reloading" message appears, and a workout in progress is kept). The version you're running is shown in small text at the bottom of the page (e.g. "IronLog v6").
+Phones pick the new version up the next time the app is opened or brought back to the foreground (a short "Updated — reloading" message appears, and a workout in progress is kept). The version you're running is shown in small text at the bottom of the page (e.g. "IronLog v7").
 
 ## Changing styles (Tailwind)
 The page is styled with [Tailwind CSS](https://tailwindcss.com) classes, but there is no Tailwind script in the page any more: the CSS is pre-built into `styles.css` (much faster on a phone). `styles.css` only contains the classes that appear in `index.html`, so **if you add a Tailwind class that isn't used anywhere yet, rebuild it** (needs [Node.js](https://nodejs.org)):
