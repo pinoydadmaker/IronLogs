@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
   <title>IronLog — Workout &amp; Volume Tracker</title>
+  <meta name="theme-color" content="#020617" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="IronLog" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -208,6 +216,28 @@
           <label for="workoutNotes" class="mb-1 block text-xs font-medium text-slate-400">Notes (optional)</label>
           <input id="workoutNotes" type="text" placeholder="How did energy, tempo, or recovery feel?" class="h-10 w-full min-w-0 rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
         </div>
+
+        <!-- Rest Timer Settings -->
+        <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-3">
+          <div class="flex items-center gap-1.5 text-xs font-medium text-slate-400">
+            <i data-lucide="timer" class="h-3.5 w-3.5 text-violet-400"></i>
+            <span>Rest timer</span>
+          </div>
+          <div id="restPresets" class="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-xs font-semibold tabular-nums">
+            <button type="button" data-rest-preset="60" class="rounded-md px-2.5 py-1 transition">1:00</button>
+            <button type="button" data-rest-preset="90" class="rounded-md px-2.5 py-1 transition">1:30</button>
+            <button type="button" data-rest-preset="120" class="rounded-md px-2.5 py-1 transition">2:00</button>
+            <button type="button" data-rest-preset="180" class="rounded-md px-2.5 py-1 transition">3:00</button>
+          </div>
+          <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-400">
+            <input id="restAutoStart" type="checkbox" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
+            <span>Auto-start when a set is checked</span>
+          </label>
+          <button id="restStartBtn" type="button" class="ml-auto inline-flex items-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-xs font-semibold text-violet-300 transition hover:bg-violet-500/20">
+            <i data-lucide="play" class="h-3.5 w-3.5"></i>
+            <span>Start</span>
+          </button>
+        </div>
       </div>
 
       <!-- Exercise List -->
@@ -381,6 +411,24 @@
     </div>
   </div>
 
+  <!-- Floating Rest Timer -->
+  <div id="restBar" class="fixed inset-x-0 bottom-0 z-40 hidden px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" role="timer" aria-live="off">
+    <div class="mx-auto max-w-md overflow-hidden rounded-2xl border border-violet-500/40 bg-slate-900/95 shadow-2xl shadow-black/50 backdrop-blur-md">
+      <div class="h-1 bg-slate-800">
+        <div id="restProgress" class="h-full bg-violet-500 transition-[width] duration-300 ease-linear" style="width:100%"></div>
+      </div>
+      <div class="flex items-center gap-2 px-3 py-2.5">
+        <div class="min-w-0 flex-1">
+          <p id="restLabel" class="text-[11px] font-semibold uppercase tracking-wider text-violet-300/90">Resting</p>
+          <p id="restTime" class="text-2xl font-extrabold leading-tight text-white tabular-nums">1:30</p>
+        </div>
+        <button id="restMinusBtn" type="button" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700 tabular-nums" title="Remove 15 seconds">−15</button>
+        <button id="restPlusBtn" type="button" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700 tabular-nums" title="Add 15 seconds">+15</button>
+        <button id="restStopBtn" type="button" class="rounded-lg bg-violet-500 px-3 py-2 text-xs font-bold text-slate-950 transition hover:bg-violet-400">Skip</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 translate-y-4 rounded-xl border border-emerald-500/40 bg-slate-900/95 px-4 py-2.5 text-sm font-medium text-emerald-300 opacity-0 shadow-xl backdrop-blur-md transition-all duration-200"></div>
 
@@ -391,6 +439,8 @@
       const DAILY_GOALS_KEY = 'ironlog_daily_goals_v1';
       const DAILY_LOGS_KEY = 'ironlog_daily_logs_v1';
       const CARDIO_KEY = 'ironlog_cardio_v1';
+      const REST_KEY = 'ironlog_rest_v1';
+      const LB_PER_KG = 2.20462;
 
       // Security & capacity limits
       const MAX_IMPORT_BYTES = 5 * 1024 * 1024; // 5 MB
@@ -677,10 +727,21 @@
         );
       }
 
+      function restBarVisible() {
+        return !document.getElementById('restBar').classList.contains('hidden');
+      }
+
+      // Keep the toast above the rest timer bar when it appears/disappears
+      function positionToast() {
+        const el = document.getElementById('toast');
+        el.classList.toggle('bottom-28', restBarVisible());
+        el.classList.toggle('bottom-5', !restBarVisible());
+      }
+
       function showToast(msg, isError = false) {
         const el = document.getElementById('toast');
         el.textContent = msg;
-        el.className = `pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl border px-4 py-2.5 text-sm font-medium shadow-xl backdrop-blur-md transition-all duration-200 ${
+        el.className = `pointer-events-none fixed ${restBarVisible() ? 'bottom-28' : 'bottom-5'} left-1/2 z-50 -translate-x-1/2 rounded-xl border px-4 py-2.5 text-sm font-medium shadow-xl backdrop-blur-md transition-all duration-200 ${
           isError
             ? 'border-rose-500/40 bg-slate-900/95 text-rose-300'
             : 'border-emerald-500/40 bg-slate-900/95 text-emerald-300'
@@ -746,6 +807,251 @@
         } catch (e) {
           showToast('Warning: Could not save data to local storage. Storage may be full or restricted.', true);
         }
+        lastPerformanceIndex = null;
+      }
+
+      // "Last time" hints: most recent saved performance of each exercise
+      let lastPerformanceIndex = null;
+
+      function normalizeExName(name) {
+        return String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      }
+
+      function getLastPerformance(name) {
+        const key = normalizeExName(name);
+        if (!key) return null;
+        if (!lastPerformanceIndex) {
+          lastPerformanceIndex = new Map();
+          const ordered = [...workouts].sort(
+            (a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0)
+          );
+          ordered.forEach((w) => {
+            w.exercises.forEach((ex) => {
+              const k = normalizeExName(ex.name);
+              if (k && !lastPerformanceIndex.has(k)) {
+                lastPerformanceIndex.set(k, { date: w.date, unit: w.unit, isBodyweight: ex.isBodyweight, sets: ex.sets });
+              }
+            });
+          });
+        }
+        return lastPerformanceIndex.get(key) || null;
+      }
+
+      // Weight from a past workout, converted to the current unit
+      function convertWeight(weight, fromUnit) {
+        const w = Number(weight) || 0;
+        if (!fromUnit || fromUnit === unit) return w;
+        const converted = fromUnit === 'lbs' ? w / LB_PER_KG : w * LB_PER_KG;
+        return Math.round(converted * 2) / 2;
+      }
+
+      function formatWeight(w) {
+        return Number.isInteger(w) ? String(w) : w.toFixed(1);
+      }
+
+      function formatShortDate(iso) {
+        const [y, m, d] = iso.split('-').map(Number);
+        const dt = new Date(y, m - 1, d);
+        const diffDays = Math.round((new Date(todayISO() + 'T00:00:00') - dt) / 86400000);
+        if (diffDays === 0) return 'today';
+        if (diffDays === 1) return 'yesterday';
+        if (diffDays > 1 && diffDays < 7) return `${diffDays} days ago`;
+        return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: y === new Date().getFullYear() ? undefined : 'numeric' });
+      }
+
+      // Groups identical consecutive sets: "3×8 @ 185 · 1×6 @ 195"
+      function summarizeSets(last) {
+        const groups = [];
+        last.sets.forEach((s) => {
+          const w = last.isBodyweight ? 0 : convertWeight(s.weight, last.unit);
+          const prev = groups[groups.length - 1];
+          if (prev && prev.w === w && prev.r === s.reps) prev.n += 1;
+          else groups.push({ w, r: s.reps, n: 1 });
+        });
+        return groups
+          .map((g) => {
+            if (last.isBodyweight) return g.n > 1 ? `${g.n}×${g.r}` : `${g.r}`;
+            return `${g.n}×${g.r} @ ${formatWeight(g.w)}`;
+          })
+          .join(' · ');
+      }
+
+      function lastHintHtml(ex) {
+        const last = getLastPerformance(ex.name);
+        if (!last) return '';
+        const suffix = last.isBodyweight ? 'reps' : escapeHtml(unit);
+        return `
+          <div class="flex min-w-0 flex-1 items-center gap-1.5">
+            <i data-lucide="history" class="h-3.5 w-3.5 shrink-0 self-start mt-px text-sky-400"></i>
+            <p class="min-w-0 text-xs leading-snug text-slate-400">
+              <span class="font-semibold text-sky-300">Last time</span>
+              <span class="text-slate-500">(${escapeHtml(formatShortDate(last.date))})</span>
+              <span class="text-slate-200 tabular-nums">${escapeHtml(summarizeSets(last))}</span>
+              <span class="text-slate-500">${suffix}</span>
+            </p>
+          </div>
+          <button type="button" data-ex-id="${escapeHtml(ex.id)}" data-action="use-last"
+            class="shrink-0 rounded-lg border border-sky-500/30 bg-sky-500/10 px-2 py-1 text-[11px] font-semibold text-sky-300 transition hover:bg-sky-500/20">
+            Use last
+          </button>`;
+      }
+
+      // Placeholder text for a set row = what you did on that set last time
+      function lastSetPlaceholder(ex, setIdx, field) {
+        const last = getLastPerformance(ex.name);
+        if (!last || last.sets.length === 0) return '0';
+        const s = last.sets[Math.min(setIdx, last.sets.length - 1)];
+        if (field === 'weight') return last.isBodyweight ? '0' : formatWeight(convertWeight(s.weight, last.unit));
+        return String(s.reps);
+      }
+
+      function refreshCardHints(card, ex) {
+        const hint = card.querySelector('[data-last-hint]');
+        if (hint) {
+          const html = lastHintHtml(ex);
+          hint.innerHTML = html;
+          hint.classList.toggle('hidden', !html);
+          if (html && window.lucide) window.lucide.createIcons();
+        }
+        card.querySelectorAll('[data-set-id]').forEach((row, idx) => {
+          const w = row.querySelector('[data-action="edit-weight"]');
+          const r = row.querySelector('[data-action="edit-reps"]');
+          if (w) w.placeholder = lastSetPlaceholder(ex, idx, 'weight');
+          if (r) r.placeholder = lastSetPlaceholder(ex, idx, 'reps');
+        });
+      }
+
+      function useLastPerformance(ex) {
+        const last = getLastPerformance(ex.name);
+        if (!last) return;
+        ex.isBodyweight = Boolean(last.isBodyweight);
+        ex.manualBwOverride = true;
+        ex.sets = last.sets.slice(0, MAX_SETS_PER_EXERCISE).map((s) => ({
+          id: uid(),
+          weight: last.isBodyweight ? '' : formatWeight(convertWeight(s.weight, last.unit)),
+          reps: String(s.reps),
+          done: false
+        }));
+        renderSession();
+        showToast(`Filled ${ex.sets.length} sets from last time`);
+      }
+
+      // Rest Timer
+      const rest = { duration: 90, autoStart: true, endsAt: 0, total: 0, tick: null, audioCtx: null, baseTitle: document.title };
+
+      function loadRestSettings() {
+        try {
+          const raw = JSON.parse(localStorage.getItem(REST_KEY) || 'null');
+          if (raw && typeof raw === 'object') {
+            rest.duration = sanitizeNumber(raw.duration, { min: 15, max: 900, integer: true, fallback: 90 });
+            rest.autoStart = raw.autoStart !== false;
+          }
+        } catch (e) {
+          // keep defaults
+        }
+      }
+
+      function saveRestSettings() {
+        try {
+          localStorage.setItem(REST_KEY, JSON.stringify({ duration: rest.duration, autoStart: rest.autoStart }));
+        } catch (e) {
+          // non-critical
+        }
+      }
+
+      function formatClock(totalSec) {
+        const s = Math.max(0, Math.ceil(totalSec));
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      }
+
+      function renderRestSettings() {
+        document.querySelectorAll('[data-rest-preset]').forEach((btn) => {
+          const active = Number(btn.dataset.restPreset) === rest.duration;
+          btn.className = `rounded-md px-2.5 py-1 transition ${
+            active ? 'bg-violet-500 font-bold text-slate-950' : 'text-slate-400 hover:text-white'
+          }`;
+        });
+        document.getElementById('restAutoStart').checked = rest.autoStart;
+      }
+
+      // Must be called from a tap/click so mobile browsers allow sound later
+      function primeAudio() {
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!rest.audioCtx) rest.audioCtx = new Ctx();
+          if (rest.audioCtx.state === 'suspended') rest.audioCtx.resume();
+        } catch (e) {
+          // sound is optional
+        }
+      }
+
+      function playBeeps() {
+        const ctx = rest.audioCtx;
+        if (!ctx) return;
+        try {
+          [0, 0.25, 0.5].forEach((offset, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = i === 2 ? 1320 : 880;
+            const t = ctx.currentTime + offset;
+            gain.gain.setValueAtTime(0.0001, t);
+            gain.gain.exponentialRampToValueAtTime(0.35, t + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.2);
+          });
+        } catch (e) {
+          // ignore
+        }
+      }
+
+      function updateRestBar() {
+        const remaining = (rest.endsAt - Date.now()) / 1000;
+        if (remaining <= 0) {
+          finishRest();
+          return;
+        }
+        document.getElementById('restTime').textContent = formatClock(remaining);
+        document.getElementById('restProgress').style.width = `${Math.max(0, Math.min(100, (remaining / rest.total) * 100))}%`;
+        document.title = `${formatClock(remaining)} rest · IronLog`;
+      }
+
+      function startRest(seconds = rest.duration) {
+        primeAudio();
+        rest.total = seconds;
+        rest.endsAt = Date.now() + seconds * 1000;
+        document.getElementById('restLabel').textContent = 'Resting';
+        document.getElementById('restBar').classList.remove('hidden');
+        positionToast();
+        clearInterval(rest.tick);
+        rest.tick = setInterval(updateRestBar, 250);
+        updateRestBar();
+      }
+
+      function adjustRest(deltaSec) {
+        if (!rest.endsAt) return;
+        rest.endsAt += deltaSec * 1000;
+        rest.total = Math.max(rest.total + deltaSec, 1);
+        updateRestBar();
+      }
+
+      function stopRest() {
+        clearInterval(rest.tick);
+        rest.tick = null;
+        rest.endsAt = 0;
+        document.getElementById('restBar').classList.add('hidden');
+        positionToast();
+        document.title = rest.baseTitle;
+      }
+
+      function finishRest() {
+        stopRest();
+        playBeeps();
+        if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 300]);
+        showToast('Rest over — time for your next set 💪');
       }
 
       // Unit UI
@@ -846,27 +1152,27 @@
                 const safeSetId = escapeHtml(s.id);
                 const vol = calcSetVolume(s, isBw);
                 return `
-                  <div class="grid grid-cols-12 items-center gap-2 rounded-xl border ${
+                  <div class="grid grid-cols-12 items-center gap-1.5 rounded-xl border sm:gap-2 ${
                     s.done ? 'border-emerald-500/35 bg-emerald-500/5' : 'border-slate-800/80 bg-slate-950/70'
                   } px-2.5 py-2" data-ex-id="${safeExId}" data-set-id="${safeSetId}">
-                    <div class="col-span-2 flex items-center gap-1.5 sm:col-span-1">
-                      <span class="text-xs font-bold text-slate-400 tabular-nums">#${setIdx + 1}</span>
+                    <div class="col-span-1 flex items-center gap-1.5 sm:col-span-1">
+                      <span class="text-xs font-bold text-slate-400 tabular-nums">${setIdx + 1}</span>
                     </div>
                     <div class="col-span-3 sm:col-span-3">
                       ${
                         isBw
                           ? `<div class="flex h-[34px] items-center justify-center rounded-lg border border-amber-500/25 bg-amber-500/10 px-2 text-xs font-bold text-amber-300">BW</div>`
-                          : `<input type="number" min="0" step="2.5" placeholder="0" value="${escapeHtml(s.weight)}"
+                          : `<input type="number" inputmode="decimal" min="0" step="2.5" placeholder="${escapeHtml(lastSetPlaceholder(ex, setIdx, 'weight'))}" value="${escapeHtml(s.weight)}"
                               data-action="edit-weight"
-                              class="w-full rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-sm font-medium text-white placeholder-slate-600 focus:border-emerald-500 focus:outline-none tabular-nums" />`
+                              class="w-full rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-center text-sm font-medium text-white placeholder-slate-600 focus:border-emerald-500 focus:outline-none tabular-nums" />`
                       }
                     </div>
                     <div class="col-span-3 sm:col-span-3">
-                      <input type="number" min="0" step="1" placeholder="0" value="${escapeHtml(s.reps)}"
+                      <input type="number" inputmode="numeric" min="0" step="1" placeholder="${escapeHtml(lastSetPlaceholder(ex, setIdx, 'reps'))}" value="${escapeHtml(s.reps)}"
                         data-action="edit-reps"
-                        class="w-full rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-sm font-medium text-white placeholder-slate-600 focus:border-emerald-500 focus:outline-none tabular-nums" />
+                        class="w-full rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-center text-sm font-medium text-white placeholder-slate-600 focus:border-emerald-500 focus:outline-none tabular-nums" />
                     </div>
-                    <div class="col-span-2 text-right sm:col-span-3">
+                    <div class="col-span-3 min-w-0 text-center sm:col-span-3 sm:text-right">
                       <span class="set-vol text-xs font-semibold ${isBw ? 'text-amber-300' : 'text-emerald-300'} tabular-nums sm:text-sm">${formatNumber(vol)}</span>
                       <span class="hidden text-[11px] text-slate-500 sm:inline"> ${isBw ? 'reps' : safeUnit}</span>
                     </div>
@@ -927,12 +1233,18 @@
                   </div>
                 </div>
 
+                <!-- Last time hint -->
+                ${(() => {
+                  const hint = lastHintHtml(ex);
+                  return `<div data-last-hint class="${hint ? '' : 'hidden '}mt-3 flex items-center gap-2 rounded-xl border border-sky-500/20 bg-sky-500/5 px-3 py-2">${hint}</div>`;
+                })()}
+
                 <!-- Column Headers -->
-                <div class="mt-4 mb-1.5 grid grid-cols-12 gap-2 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  <div class="col-span-2 sm:col-span-1">Set</div>
-                  <div class="col-span-3 sm:col-span-3">${isBw ? 'Mode' : `Weight (${safeUnit})`}</div>
-                  <div class="col-span-3 sm:col-span-3">Reps</div>
-                  <div class="col-span-2 text-right sm:col-span-3">${isBw ? 'Reps' : 'Volume'}</div>
+                <div class="mt-4 mb-1.5 grid grid-cols-12 gap-1.5 px-2.5 sm:gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <div class="col-span-1"><span class="sm:hidden">#</span><span class="hidden sm:inline">Set</span></div>
+                  <div class="col-span-3 text-center sm:col-span-3">${isBw ? 'Mode' : `Weight (${safeUnit})`}</div>
+                  <div class="col-span-3 text-center sm:col-span-3">Reps</div>
+                  <div class="col-span-3 text-center sm:col-span-3 sm:text-right">${isBw ? 'Reps' : 'Volume'}</div>
                   <div class="col-span-2 text-right sm:col-span-2">Done</div>
                 </div>
 
@@ -1424,6 +1736,14 @@
             if (!ex.manualBwOverride && isBodyweightName(ex.name) && !ex.isBodyweight) {
               ex.isBodyweight = true;
               renderSession();
+              const nameInput = exListEl.querySelector(`[data-action="edit-ex-name"][data-ex-id="${CSS.escape(ex.id)}"]`);
+              if (nameInput) {
+                nameInput.focus();
+                nameInput.setSelectionRange(nameInput.value.length, nameInput.value.length);
+              }
+            } else {
+              const card = e.target.closest('[data-ex-card]');
+              if (card) refreshCardHints(card, ex);
             }
           }
           return;
@@ -1496,6 +1816,16 @@
           if (s) {
             s.done = !s.done;
             renderSession();
+            if (s.done && rest.autoStart) startRest();
+          }
+        } else if (action === 'use-last') {
+          const ex = sessionExercises.find((x) => x.id === btn.dataset.exId);
+          if (!ex) return;
+          const hasEntries = ex.sets.some((x) => x.weight !== '' || x.reps !== '');
+          if (hasEntries) {
+            openConfirm('Use last workout?', 'This replaces the sets you have entered for this exercise with the sets from last time.', () => useLastPerformance(ex));
+          } else {
+            useLastPerformance(ex);
           }
         } else if (action === 'remove-set') {
           const row = btn.closest('[data-set-id]');
@@ -1944,14 +2274,45 @@
         showToast('Cardio entry removed');
       });
 
+      // Rest timer controls
+      document.getElementById('restPresets').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-rest-preset]');
+        if (!btn) return;
+        rest.duration = Number(btn.dataset.restPreset);
+        saveRestSettings();
+        renderRestSettings();
+        if (rest.endsAt) startRest(rest.duration);
+      });
+      document.getElementById('restAutoStart').addEventListener('change', (e) => {
+        rest.autoStart = e.target.checked;
+        saveRestSettings();
+      });
+      document.getElementById('restStartBtn').addEventListener('click', () => startRest());
+      document.getElementById('restMinusBtn').addEventListener('click', () => adjustRest(-15));
+      document.getElementById('restPlusBtn').addEventListener('click', () => adjustRest(15));
+      document.getElementById('restStopBtn').addEventListener('click', stopRest);
+      // Timers are throttled in background tabs; catch up as soon as the app is visible again
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && rest.endsAt) updateRestBar();
+      });
+
       // Init
       loadStorage();
+      loadRestSettings();
+      renderRestSettings();
       renderUnitToggle();
       updateHistoryBadge();
       renderDailyGoals();
       renderCardio();
       initBlankSession();
       switchTab('log');
+
+      // Offline support (needs http(s); skipped when opened as a local file)
+      if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('sw.js').catch(() => {});
+        });
+      }
     })();
   </script>
 </body>
