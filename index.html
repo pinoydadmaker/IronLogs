@@ -1164,13 +1164,13 @@
                           ? `<div class="flex h-[34px] items-center justify-center rounded-lg border border-amber-500/25 bg-amber-500/10 px-2 text-xs font-bold text-amber-300">BW</div>`
                           : `<input type="number" inputmode="decimal" min="0" step="2.5" placeholder="${escapeHtml(lastSetPlaceholder(ex, setIdx, 'weight'))}" value="${escapeHtml(s.weight)}"
                               data-action="edit-weight"
-                              class="w-full rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-sm font-medium text-white placeholder-slate-600 focus:border-emerald-500 focus:outline-none tabular-nums" />`
+                              class="w-full rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-center text-sm font-medium text-white placeholder-slate-600 focus:border-emerald-500 focus:outline-none tabular-nums" />`
                       }
                     </div>
                     <div class="col-span-3 sm:col-span-3">
                       <input type="number" inputmode="numeric" min="0" step="1" placeholder="${escapeHtml(lastSetPlaceholder(ex, setIdx, 'reps'))}" value="${escapeHtml(s.reps)}"
                         data-action="edit-reps"
-                        class="w-full rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-sm font-medium text-white placeholder-slate-600 focus:border-emerald-500 focus:outline-none tabular-nums" />
+                        class="w-full rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-center text-sm font-medium text-white placeholder-slate-600 focus:border-emerald-500 focus:outline-none tabular-nums" />
                     </div>
                     <div class="col-span-3 min-w-0 text-center sm:col-span-3 sm:text-right">
                       <span class="set-vol text-xs font-semibold ${isBw ? 'text-amber-300' : 'text-emerald-300'} tabular-nums sm:text-sm">${formatNumber(vol)}</span>
@@ -1242,8 +1242,8 @@
                 <!-- Column Headers -->
                 <div class="mt-4 mb-1.5 grid grid-cols-12 gap-1.5 px-2.5 sm:gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   <div class="col-span-1"><span class="sm:hidden">#</span><span class="hidden sm:inline">Set</span></div>
-                  <div class="col-span-3 sm:col-span-3">${isBw ? 'Mode' : `Weight (${safeUnit})`}</div>
-                  <div class="col-span-3 sm:col-span-3">Reps</div>
+                  <div class="col-span-3 text-center sm:col-span-3">${isBw ? 'Mode' : `Weight (${safeUnit})`}</div>
+                  <div class="col-span-3 text-center sm:col-span-3">Reps</div>
                   <div class="col-span-3 text-center sm:col-span-3 sm:text-right">${isBw ? 'Reps' : 'Volume'}</div>
                   <div class="col-span-2 text-right sm:col-span-2">Done</div>
                 </div>
