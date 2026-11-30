@@ -57,7 +57,7 @@
   <!-- Built from src/input.css with Tailwind (see README: "Changing styles").
        APP VERSION: the ?v= number below is the app version. When releasing a change, bump it
        together with VERSION in sw.js (same number). -->
-  <link id="appStyles" rel="stylesheet" href="styles.css?v=5" />
+  <link id="appStyles" rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
   <!-- Top Bar -->
@@ -216,26 +216,16 @@
           <input id="workoutNotes" type="text" placeholder="How did energy, tempo, or recovery feel?" class="h-10 w-full min-w-0 rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
         </div>
 
-        <!-- Rest Timer Settings -->
+        <!-- Rest timer: auto-start setting (each exercise card has its own rest time + Start) -->
         <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-3">
           <div class="flex items-center gap-1.5 text-xs font-medium text-slate-400">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-timer h-3.5 w-3.5 text-violet-400" aria-hidden="true"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>
             <span>Rest timer</span>
           </div>
-          <div id="restPresets" class="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-xs font-semibold tabular-nums">
-            <button type="button" data-rest-preset="60" class="rounded-md px-2.5 py-1 transition">1:00</button>
-            <button type="button" data-rest-preset="90" class="rounded-md px-2.5 py-1 transition">1:30</button>
-            <button type="button" data-rest-preset="120" class="rounded-md px-2.5 py-1 transition">2:00</button>
-            <button type="button" data-rest-preset="180" class="rounded-md px-2.5 py-1 transition">3:00</button>
-          </div>
           <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-400">
             <input id="restAutoStart" type="checkbox" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
             <span>Auto-start when a set is checked</span>
           </label>
-          <button id="restStartBtn" type="button" class="ml-auto inline-flex items-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-xs font-semibold text-violet-300 transition hover:bg-violet-500/20">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-play h-3.5 w-3.5" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>
-            <span>Start</span>
-          </button>
         </div>
       </div>
 
@@ -449,6 +439,9 @@
       const REST_KEY = 'ironlog_rest_v1';
       const DRAFT_KEY = 'ironlog_draft_v1'; // in-progress workout, so it survives the app being closed
       const REST_RUNNING_KEY = 'ironlog_rest_running_v1'; // end time of a rest that is counting down
+      const REST_BY_EXERCISE_KEY = 'ironlog_rest_by_exercise_v1'; // remembered rest seconds per exercise name
+      const REST_PRESETS = [60, 90, 120, 180];
+      const MAX_REMEMBERED_RESTS = 500;
       const LB_PER_KG = 2.20462;
 
       // Security & capacity limits
@@ -1039,7 +1032,54 @@
       }
 
       // Rest Timer
-      const rest = { duration: 90, autoStart: true, endsAt: 0, total: 0, tick: null, audioCtx: null, baseTitle: document.title };
+      // duration = default for exercises with no remembered time (the last preset picked anywhere)
+      // exId = the exercise card whose rest is running (if any)
+      const rest = { duration: 90, autoStart: true, endsAt: 0, total: 0, exId: '', tick: null, audioCtx: null, baseTitle: document.title };
+
+      const sanitizeRestSeconds = (val, fallback) => sanitizeNumber(val, { min: 15, max: 900, integer: true, fallback });
+
+      // Each exercise remembers its rest time for next time, keyed by its normalized name
+      let restByExercise = new Map();
+
+      function loadRestByExercise() {
+        restByExercise = new Map();
+        let raw = null;
+        try {
+          raw = JSON.parse(localStorage.getItem(REST_BY_EXERCISE_KEY) || 'null');
+        } catch (e) {
+          return;
+        }
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+        for (const [key, val] of Object.entries(raw)) {
+          if (restByExercise.size >= MAX_REMEMBERED_RESTS) break;
+          const k = normalizeExName(key).slice(0, 100);
+          if (!k || FORBIDDEN_KEYS.has(k)) continue;
+          const sec = sanitizeRestSeconds(val, 0);
+          if (sec >= 15) restByExercise.set(k, sec);
+        }
+      }
+
+      function rememberRest(name, sec) {
+        const k = normalizeExName(name).slice(0, 100);
+        if (!k || FORBIDDEN_KEYS.has(k)) return;
+        restByExercise.delete(k); // most recent last, so the oldest are dropped first
+        restByExercise.set(k, sec);
+        while (restByExercise.size > MAX_REMEMBERED_RESTS) restByExercise.delete(restByExercise.keys().next().value);
+        try {
+          localStorage.setItem(REST_BY_EXERCISE_KEY, JSON.stringify(Object.fromEntries(restByExercise)));
+        } catch (e) {
+          // non-critical
+        }
+      }
+
+      function rememberedRest(name) {
+        return restByExercise.get(normalizeExName(name)) || 0;
+      }
+
+      // Rest seconds for a (new) exercise card: its remembered time, else the default
+      function restFor(name) {
+        return rememberedRest(name) || rest.duration;
+      }
 
       function loadRestSettings() {
         try {
@@ -1067,13 +1107,43 @@
       }
 
       function renderRestSettings() {
-        document.querySelectorAll('[data-rest-preset]').forEach((btn) => {
-          const active = Number(btn.dataset.restPreset) === rest.duration;
-          btn.className = `rounded-md px-2.5 py-1 transition ${
-            active ? 'bg-violet-500 font-bold text-slate-950' : 'text-slate-400 hover:text-white'
-          }`;
-        });
         document.getElementById('restAutoStart').checked = rest.autoStart;
+      }
+
+      function restPresetClass(active) {
+        return `rounded-md px-2.5 py-1 transition ${active ? 'bg-violet-500 font-bold text-slate-950' : 'text-slate-400 hover:text-white'}`;
+      }
+
+      // The "Rest" row under each exercise name: presets + Start
+      function restRowHtml(ex) {
+        const safeExId = escapeHtml(ex.id);
+        const presets = REST_PRESETS.map((sec) => {
+          const active = sec === ex.restSec;
+          return `<button type="button" data-action="rest-preset" data-ex-id="${safeExId}" data-sec="${sec}" aria-pressed="${active}" class="${restPresetClass(active)}">${formatClock(sec)}</button>`;
+        }).join('');
+        return `
+          <div class="flex flex-wrap items-center gap-2" data-rest-row>
+            <div class="flex items-center gap-1.5 text-xs font-medium text-slate-400">
+              ${icon('timer', 'h-3.5 w-3.5 text-violet-400')}
+              <span>Rest</span>
+            </div>
+            <div role="group" aria-label="Rest time for this exercise" class="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-xs font-semibold tabular-nums">${presets}</div>
+            <button type="button" data-action="rest-start" data-ex-id="${safeExId}" title="Start a ${formatClock(ex.restSec)} rest" class="ml-auto inline-flex items-center gap-1 rounded-lg border border-violet-500/40 bg-violet-500/10 px-2.5 py-1 text-xs font-semibold text-violet-300 transition hover:bg-violet-500/20">
+              ${icon('play', 'h-3.5 w-3.5')}
+              <span>Start</span>
+            </button>
+          </div>`;
+      }
+
+      // Update a card's rest row in place (keeps focus in the name field while typing)
+      function patchRestRow(card, ex) {
+        card.querySelectorAll('[data-action="rest-preset"]').forEach((btn) => {
+          const active = Number(btn.dataset.sec) === ex.restSec;
+          btn.className = restPresetClass(active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
+        const start = card.querySelector('[data-action="rest-start"]');
+        if (start) start.title = `Start a ${formatClock(ex.restSec)} rest`;
       }
 
       // Must be called from a tap/click so mobile browsers allow sound later
@@ -1185,7 +1255,7 @@
       // A running rest is saved too, so it survives iOS closing the app or an update reload
       function saveRunningRest() {
         try {
-          if (rest.endsAt) localStorage.setItem(REST_RUNNING_KEY, JSON.stringify({ endsAt: rest.endsAt, total: rest.total }));
+          if (rest.endsAt) localStorage.setItem(REST_RUNNING_KEY, JSON.stringify({ endsAt: rest.endsAt, total: rest.total, exId: rest.exId }));
           else localStorage.removeItem(REST_RUNNING_KEY);
         } catch (e) {
           // non-critical
@@ -1207,6 +1277,7 @@
           return;
         }
         rest.total = sanitizeNumber(saved.total, { min: 1, max: 3600, fallback: Math.ceil((endsAt - now) / 1000) });
+        rest.exId = typeof saved.exId === 'string' ? sanitizeId(saved.exId, '') : '';
         showRestBar(endsAt);
         // the bell needs one tap first (browser audio rules), so unlock it on the next touch
         document.addEventListener('pointerdown', primeAudio, { once: true, capture: true });
@@ -1222,9 +1293,10 @@
         updateRestBar();
       }
 
-      function startRest(seconds = rest.duration) {
+      function startRest(seconds = rest.duration, exId = '') {
         primeAudio();
         rest.total = seconds;
+        rest.exId = exId;
         showRestBar(Date.now() + seconds * 1000);
         saveRunningRest();
       }
@@ -1245,6 +1317,7 @@
         clearInterval(rest.tick);
         rest.tick = null;
         rest.endsAt = 0;
+        rest.exId = '';
         saveRunningRest();
         document.getElementById('restBar').classList.add('hidden');
         positionToast();
@@ -1296,6 +1369,8 @@
           name,
           muscle,
           isBodyweight,
+          restSec: restFor(name),
+          restPicked: false, // true once a preset was tapped in this card
           sets: [
             { id: uid(), weight: '', reps: '', done: false }
           ]
@@ -1408,6 +1483,8 @@
                 muscle: ex.muscle,
                 isBodyweight: Boolean(ex.isBodyweight),
                 manualBwOverride: Boolean(ex.manualBwOverride),
+                restSec: ex.restSec,
+                restPicked: Boolean(ex.restPicked),
                 sets: ex.sets.map((s) => ({ id: s.id, weight: s.weight, reps: s.reps, done: Boolean(s.done) }))
               }))
             })
@@ -1461,6 +1538,9 @@
             muscle: MUSCLE_GROUPS.includes(ex.muscle) ? ex.muscle : 'Chest',
             isBodyweight: Boolean(ex.isBodyweight),
             manualBwOverride: Boolean(ex.manualBwOverride),
+            // older drafts have no rest time: use the remembered one / the default
+            restSec: sanitizeRestSeconds(ex.restSec, restFor(draftField(ex.name, 100))),
+            restPicked: Boolean(ex.restPicked),
             sets: ex.sets
               .slice(0, MAX_SETS_PER_EXERCISE)
               .filter((s) => s && typeof s === 'object')
@@ -1587,9 +1667,12 @@
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div class="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
                     <span class="hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-xs font-bold text-slate-300 sm:inline-flex">${exIdx + 1}</span>
-                    <input type="text" list="exerciseSuggestions" placeholder="Exercise name (e.g., Bench Press or Pull-Ups)" value="${escapeHtml(ex.name)}"
-                      data-ex-id="${safeExId}" data-action="edit-ex-name"
-                      class="w-full rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 py-2 text-sm font-semibold text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none sm:flex-1" />
+                    <div class="flex min-w-0 flex-col gap-2 sm:flex-1">
+                      <input type="text" list="exerciseSuggestions" placeholder="Exercise name (e.g., Bench Press or Pull-Ups)" value="${escapeHtml(ex.name)}"
+                        data-ex-id="${safeExId}" data-action="edit-ex-name"
+                        class="w-full rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 py-2 text-sm font-semibold text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none sm:flex-1" />
+                      ${restRowHtml(ex)}
+                    </div>
                     <div class="flex items-center gap-2">
                       <select data-ex-id="${safeExId}" data-action="edit-ex-muscle"
                         class="flex-1 rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-200 focus:border-emerald-500 focus:outline-none sm:w-32">
@@ -1683,6 +1766,11 @@
           showToast('Add at least one exercise with weight or reps before saving.', true);
           return;
         }
+
+        // remember rest times picked in cards that got their name after the pick
+        sessionExercises.forEach((ex) => {
+          if (ex.restPicked && sanitizeText(ex.name, 100)) rememberRest(ex.name, ex.restSec);
+        });
 
         const stats = calcWorkoutStats(cleanedExercises);
         const workout = {
@@ -2154,6 +2242,13 @@
           const ex = sessionExercises.find((x) => x.id === e.target.dataset.exId);
           if (ex) {
             ex.name = e.target.value;
+            // a remembered rest time for this exercise applies, unless a preset was picked in this card
+            const remembered = rememberedRest(ex.name);
+            if (!ex.restPicked && remembered && remembered !== ex.restSec) {
+              ex.restSec = remembered;
+              const restCard = e.target.closest('[data-ex-card]');
+              if (restCard) patchRestRow(restCard, ex);
+            }
             if (!ex.manualBwOverride && isBodyweightName(ex.name) && !ex.isBodyweight) {
               ex.isBodyweight = true;
               renderSession();
@@ -2205,6 +2300,25 @@
         if (!btn) return;
         const action = btn.dataset.action;
 
+        if (action === 'rest-preset' || action === 'rest-start') {
+          const ex = sessionExercises.find((x) => x.id === btn.dataset.exId);
+          if (!ex) return;
+          if (action === 'rest-start') {
+            startRest(ex.restSec, ex.id);
+            return;
+          }
+          const sec = sanitizeRestSeconds(btn.dataset.sec, rest.duration);
+          ex.restSec = sec;
+          ex.restPicked = true;
+          rest.duration = sec; // new exercises start with the last time picked
+          saveRestSettings();
+          if (ex.name.trim()) rememberRest(ex.name, sec);
+          const card = btn.closest('[data-ex-card]');
+          if (card) patchRestRow(card, ex);
+          if (rest.endsAt && rest.exId === ex.id) startRest(sec, ex.id); // this card's rest is running: restart
+          return;
+        }
+
         if (action === 'add-set') {
           const ex = sessionExercises.find((x) => x.id === btn.dataset.exId);
           if (!ex) return;
@@ -2243,7 +2357,7 @@
             ['bg-emerald-500/20', 'text-emerald-400'].forEach((c) => btn.classList.toggle(c, done));
             ['text-slate-500', 'hover:bg-slate-800', 'hover:text-slate-200'].forEach((c) => btn.classList.toggle(c, !done));
             scheduleDraftSave();
-            if (s.done && rest.autoStart) startRest();
+            if (s.done && rest.autoStart) startRest(ex.restSec, ex.id);
           }
         } else if (action === 'use-last') {
           const ex = sessionExercises.find((x) => x.id === btn.dataset.exId);
@@ -2310,6 +2424,8 @@
             name: ex.name,
             muscle: ex.muscle,
             isBodyweight: Boolean(ex.isBodyweight),
+            restSec: restFor(ex.name),
+            restPicked: false,
             sets: ex.sets.map((s) => ({
               id: uid(),
               weight: ex.isBodyweight ? '' : displayWeight(s.weight, w.unit),
@@ -2751,19 +2867,10 @@
       });
 
       // Rest timer controls
-      document.getElementById('restPresets').addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-rest-preset]');
-        if (!btn) return;
-        rest.duration = Number(btn.dataset.restPreset);
-        saveRestSettings();
-        renderRestSettings();
-        if (rest.endsAt) startRest(rest.duration);
-      });
       document.getElementById('restAutoStart').addEventListener('change', (e) => {
         rest.autoStart = e.target.checked;
         saveRestSettings();
       });
-      document.getElementById('restStartBtn').addEventListener('click', () => startRest());
       document.getElementById('restMinusBtn').addEventListener('click', () => adjustRest(-15));
       document.getElementById('restPlusBtn').addEventListener('click', () => adjustRest(15));
       document.getElementById('restStopBtn').addEventListener('click', stopRest);
@@ -2803,6 +2910,7 @@
       // Init
       loadStorage();
       loadRestSettings();
+      loadRestByExercise();
       renderRestSettings();
       restoreRunningRest();
       renderUnitToggle();
