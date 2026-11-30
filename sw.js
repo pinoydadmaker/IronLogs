@@ -1,12 +1,13 @@
 // IronLog service worker: makes the app work offline.
 // Bump CACHE_VERSION when changing the list below to drop old caches.
-const CACHE_VERSION = 'ironlog-v1';
+const CACHE_VERSION = 'ironlog-v2';
 
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './icons/icon.svg',
+  './icons/logo-96.png',
+  './icons/icon-maskable-512.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png'
