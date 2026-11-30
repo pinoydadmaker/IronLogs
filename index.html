@@ -986,7 +986,7 @@
 
       // Boxing ring bell, tuned to a reference analysis of a classic heavy brass ring bell:
       // F0 680 Hz with overtones 1380/2150/3420/5800 Hz, <5 ms attack, ~4.2 s RT60,
-      // shimmering brass (spectral centroid ~1.9 kHz); strikes 0.35 s apart (a bit quicker than the reference).
+      // shimmering brass (spectral centroid ~1.9 kHz); strikes 0.33 s apart (a bit quicker than the reference).
       // [frequency Hz, level, seconds to fade out (-80 dB), shimmer detune Hz]
       const BELL_PARTIALS = [
         [680, 1.0, 5.5, 1.4], [1380, 0.6, 4.5, 2.1], [2150, 0.44, 3.5, 2.6], [3420, 0.3, 2.3, 0], [5800, 0.15, 1.1, 0]
@@ -1043,8 +1043,8 @@
         const output = ctx.createGain(); // after the compressor, which adds its own makeup gain
         output.gain.value = 0.8;
         master.connect(comp).connect(output).connect(ctx.destination);
-        [0, 0.35, 0.7].forEach((offset) => strikeBell(ctx, master, start + offset));
-        return start + 0.7 + 5.7;
+        [0, 0.33, 0.66].forEach((offset) => strikeBell(ctx, master, start + offset));
+        return start + 0.66 + 5.7;
       }
 
       function playRestOverSound() {
