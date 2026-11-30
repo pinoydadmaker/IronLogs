@@ -984,60 +984,60 @@
         }
       }
 
-      // Boxing ring bell: one metallic strike = inharmonic partials that ring out,
-      // plus a short noise "clang" for the hammer hitting the brass.
-      // [frequency ratio, level, decay seconds, detune Hz for shimmer]
+      // Boxing ring bell, tuned to a reference analysis of a mechanical brass ring bell:
+      // F0 520 Hz with overtones ~1.0/1.54/2.1/3.1/4.5 kHz, <6.5 ms attack, ~2.1 s RT60,
+      // bright metallic timbre (spectral centroid ~1.7 kHz), 3 strikes 0.5 s apart.
+      // [frequency Hz, level, seconds to fade out (-80 dB)]
       const BELL_PARTIALS = [
-        [1, 1.0, 3.2, 1.3], [2.0, 0.6, 2.6, 1.8], [2.76, 0.5, 2.2, 2.2], [3.9, 0.32, 1.5, 0], [5.4, 0.24, 1.0, 0], [7.1, 0.14, 0.6, 0], [9.3, 0.08, 0.35, 0]
+        [520, 1.0, 2.8], [1040, 0.8, 2.4], [1540, 0.85, 2.2], [2100, 0.6, 1.7], [3100, 0.8, 1.3], [4500, 0.62, 0.9]
       ];
 
-      function strikeBell(ctx, out, when, base = 480, accent = 1) {
-        BELL_PARTIALS.forEach(([ratio, level, decay, detune]) => {
-          // two slightly detuned oscillators beat against each other like real brass
-          (detune ? [-detune / 2, detune / 2] : [0]).forEach((d, i, arr) => {
-            const osc = ctx.createOscillator();
-            const g = ctx.createGain();
-            osc.type = 'sine';
-            osc.frequency.value = base * ratio + d;
-            const peak = (level * accent) / arr.length;
-            g.gain.setValueAtTime(0.0001, when);
-            g.gain.exponentialRampToValueAtTime(peak, when + 0.003);
-            g.gain.exponentialRampToValueAtTime(0.0001, when + decay);
-            osc.connect(g).connect(out);
-            osc.start(when);
-            osc.stop(when + decay + 0.05);
-          });
+      function strikeBell(ctx, out, when, accent = 1) {
+        BELL_PARTIALS.forEach(([freq, level, decay]) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          g.gain.setValueAtTime(0.0001, when);
+          g.gain.exponentialRampToValueAtTime(level * accent, when + 0.003);
+          g.gain.exponentialRampToValueAtTime(0.0001, when + decay);
+          osc.connect(g).connect(out);
+          osc.start(when);
+          osc.stop(when + decay + 0.05);
         });
-        const len = Math.floor(ctx.sampleRate * 0.05);
+        // hammer "clang": short bright noise burst
+        const len = Math.floor(ctx.sampleRate * 0.04);
         const buf = ctx.createBuffer(1, len, ctx.sampleRate);
         const data = buf.getChannelData(0);
-        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
         const noise = ctx.createBufferSource();
         noise.buffer = buf;
         const bp = ctx.createBiquadFilter();
         bp.type = 'bandpass';
-        bp.frequency.value = 3200;
-        bp.Q.value = 0.8;
+        bp.frequency.value = 3000;
+        bp.Q.value = 0.7;
         const ng = ctx.createGain();
-        ng.gain.value = 0.6 * accent;
+        ng.gain.value = 0.7 * accent;
         noise.connect(bp).connect(ng).connect(out);
         noise.start(when);
       }
 
       // "Ding-ding-ding" like the end of a boxing round
       function playBoxingBell(ctx, start = ctx.currentTime + 0.02) {
-        // compressor lets the bell be loud without the overlapping strikes distorting
+        // compressor keeps it loud without the overlapping strikes distorting
         const comp = ctx.createDynamicsCompressor();
-        comp.threshold.value = -14;
+        comp.threshold.value = -12;
         comp.knee.value = 6;
         comp.ratio.value = 4;
         comp.attack.value = 0.002;
         comp.release.value = 0.25;
         const master = ctx.createGain();
-        master.gain.value = 0.85;
-        master.connect(comp).connect(ctx.destination);
-        [[0, 1], [0.3, 0.95], [0.6, 1]].forEach(([offset, accent]) => strikeBell(ctx, master, start + offset, 480, accent));
-        return start + 0.6 + 3.3;
+        master.gain.value = 0.68;
+        const output = ctx.createGain(); // after the compressor, which adds its own makeup gain
+        output.gain.value = 0.9;
+        master.connect(comp).connect(output).connect(ctx.destination);
+        [0, 0.5, 1.0].forEach((offset) => strikeBell(ctx, master, start + offset));
+        return start + 1.0 + 2.9;
       }
 
       function playRestOverSound() {
