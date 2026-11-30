@@ -1152,11 +1152,11 @@
                 const safeSetId = escapeHtml(s.id);
                 const vol = calcSetVolume(s, isBw);
                 return `
-                  <div class="grid grid-cols-12 items-center gap-2 rounded-xl border ${
+                  <div class="grid grid-cols-12 items-center gap-1.5 rounded-xl border sm:gap-2 ${
                     s.done ? 'border-emerald-500/35 bg-emerald-500/5' : 'border-slate-800/80 bg-slate-950/70'
                   } px-2.5 py-2" data-ex-id="${safeExId}" data-set-id="${safeSetId}">
-                    <div class="col-span-2 flex items-center gap-1.5 sm:col-span-1">
-                      <span class="text-xs font-bold text-slate-400 tabular-nums">#${setIdx + 1}</span>
+                    <div class="col-span-1 flex items-center gap-1.5 sm:col-span-1">
+                      <span class="text-xs font-bold text-slate-400 tabular-nums">${setIdx + 1}</span>
                     </div>
                     <div class="col-span-3 sm:col-span-3">
                       ${
@@ -1172,7 +1172,7 @@
                         data-action="edit-reps"
                         class="w-full rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-sm font-medium text-white placeholder-slate-600 focus:border-emerald-500 focus:outline-none tabular-nums" />
                     </div>
-                    <div class="col-span-2 text-right sm:col-span-3">
+                    <div class="col-span-3 min-w-0 text-center sm:col-span-3 sm:text-right">
                       <span class="set-vol text-xs font-semibold ${isBw ? 'text-amber-300' : 'text-emerald-300'} tabular-nums sm:text-sm">${formatNumber(vol)}</span>
                       <span class="hidden text-[11px] text-slate-500 sm:inline"> ${isBw ? 'reps' : safeUnit}</span>
                     </div>
@@ -1240,11 +1240,11 @@
                 })()}
 
                 <!-- Column Headers -->
-                <div class="mt-4 mb-1.5 grid grid-cols-12 gap-2 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  <div class="col-span-2 sm:col-span-1">Set</div>
+                <div class="mt-4 mb-1.5 grid grid-cols-12 gap-1.5 px-2.5 sm:gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <div class="col-span-1"><span class="sm:hidden">#</span><span class="hidden sm:inline">Set</span></div>
                   <div class="col-span-3 sm:col-span-3">${isBw ? 'Mode' : `Weight (${safeUnit})`}</div>
                   <div class="col-span-3 sm:col-span-3">Reps</div>
-                  <div class="col-span-2 text-right sm:col-span-3">${isBw ? 'Reps' : 'Volume'}</div>
+                  <div class="col-span-3 text-center sm:col-span-3 sm:text-right">${isBw ? 'Reps' : 'Volume'}</div>
                   <div class="col-span-2 text-right sm:col-span-2">Done</div>
                 </div>
 
