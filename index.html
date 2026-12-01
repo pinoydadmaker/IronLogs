@@ -57,7 +57,7 @@
   <!-- Built from src/input.css with Tailwind (see README: "Changing styles").
        APP VERSION: the ?v= number below is the app version. When releasing a change, bump it
        together with VERSION in sw.js (same number). -->
-  <link id="appStyles" rel="stylesheet" href="styles.css?v=7" />
+  <link id="appStyles" rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
   <!-- Top Bar -->
@@ -2811,10 +2811,15 @@
           saveStorage('logs');
           renderDailyGoals();
         } else if (action === 'add-custom') {
-          const goalCard = btn.closest('[data-goal-id]');
-          const input = goalCard && goalCard.querySelector('[data-goal-input]');
+          // The Add button itself carries data-goal-id, so look the input up by goal id
+          // within the list (closest() would match the button and miss the input).
+          const input = e.currentTarget.querySelector(`[data-goal-input="${CSS.escape(goalId)}"]`);
           const reps = sanitizeNumber(input && input.value, { min: 0, max: 100000, integer: true });
-          if (reps <= 0) return;
+          if (reps <= 0) {
+            if (input) input.focus();
+            showToast('Enter how many reps to add.', true);
+            return;
+          }
           if (!dailyLogs[today]) dailyLogs[today] = Object.create(null);
           dailyLogs[today][goalId] = (dailyLogs[today][goalId] || 0) + reps;
           input.value = '';
@@ -2839,6 +2844,15 @@
             }
           );
         }
+      });
+
+      // Pressing Enter in a goal's reps box adds them, like tapping Add
+      document.getElementById('dailyGoalsList').addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.repeat || !e.target.matches('[data-goal-input]')) return;
+        e.preventDefault();
+        const goalId = e.target.dataset.goalInput;
+        const btn = e.currentTarget.querySelector(`[data-goal-action="add-custom"][data-goal-id="${CSS.escape(goalId)}"]`);
+        if (btn) btn.click();
       });
 
       // Cardio Logic
