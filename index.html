@@ -2848,7 +2848,7 @@
 
       // Pressing Enter in a goal's reps box adds them, like tapping Add
       document.getElementById('dailyGoalsList').addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter' || !e.target.matches('[data-goal-input]')) return;
+        if (e.key !== 'Enter' || e.repeat || !e.target.matches('[data-goal-input]')) return;
         e.preventDefault();
         const goalId = e.target.dataset.goalInput;
         const btn = e.currentTarget.querySelector(`[data-goal-action="add-custom"][data-goal-id="${CSS.escape(goalId)}"]`);
