@@ -163,20 +163,22 @@
       <!-- Daily Bodyweight Goals -->
       <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5">
         <div class="flex flex-wrap items-center justify-between gap-2 pb-3">
-          <div class="flex w-full items-center gap-1.5 sm:w-auto sm:flex-1 sm:gap-2">
+          <div class="flex min-w-0 items-center gap-2">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-flame h-4 w-4 shrink-0 text-amber-400" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
             <h2 class="text-sm font-semibold text-white">Daily Bodyweight Goals</h2>
             <span id="dailyGoalsDateBadge" class="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-400 tabular-nums">Today</span>
-            <!-- Goal reps are pending until logged here -->
-            <button id="logGoalsBtn" type="button" disabled aria-label="Log pending goal reps" class="relative ml-auto shrink-0 rounded-lg bg-amber-400 px-2 py-1 text-xs font-bold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-amber-400">
+          </div>
+          <!-- Add Goal and Log share one row; Log (pending goal reps) sits on the right -->
+          <div class="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
+            <button id="toggleAddGoalBtn" type="button" class="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus h-3.5 w-3.5" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              <span>Add Goal</span>
+            </button>
+            <button id="logGoalsBtn" type="button" disabled aria-label="Log pending goal reps" class="relative inline-flex min-h-[36px] shrink-0 items-center rounded-lg border border-amber-400 bg-amber-400 px-4 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-amber-400">
               <span>Log</span>
               <span id="logGoalsCount" class="absolute -right-1.5 -top-1.5 hidden min-w-[1rem] rounded-full bg-slate-950 px-1 text-center text-[10px] font-bold leading-4 text-amber-300 ring-1 ring-amber-400/70 tabular-nums" aria-hidden="true"></span>
             </button>
           </div>
-          <button id="toggleAddGoalBtn" type="button" class="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus h-3.5 w-3.5" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-            <span>Add Goal</span>
-          </button>
         </div>
 
         <!-- Add Custom Daily Goal Drafts (hidden when empty) -->
@@ -2737,16 +2739,18 @@
       }
 
       function logPendingGoals() {
-        flushOldPending();
+        const flushedMsg = flushOldPending(true);
         const done = commitPending(todayISO());
         renderDailyGoals();
         if (!done.length) {
-          showToast('Nothing to log yet: tap +10 / +20 / +25 or Add first.');
+          // Just after midnight the only pending reps may be yesterday's: report those instead of the hint
+          showToast(flushedMsg || 'Nothing to log yet: tap +10 / +20 / +25 or Add first.');
           return;
         }
         const parts = done.map((d) => `${formatNumber(d.reps)} ${d.goal.name}`);
         const summary = parts.length > 3 ? `${parts.slice(0, 3).join(', ')} and ${parts.length - 3} more` : parts.join(', ');
-        showToast(`Logged ${summary}`); // textContent: names are never parsed as HTML
+        // textContent: names are never parsed as HTML
+        showToast(flushedMsg ? `${flushedMsg}; today: ${summary}` : `Logged ${summary}`);
       }
 
       function renderDailyGoals() {
