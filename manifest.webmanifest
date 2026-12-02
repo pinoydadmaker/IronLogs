@@ -1,6 +1,6 @@
 {
-  "name": "IronLog — Workout & Volume Tracker",
-  "short_name": "IronLog",
+  "name": "IronLogs — Workout & Volume Tracker",
+  "short_name": "IronLogs",
   "description": "Personal workout, volume and PR tracker that works offline.",
   "id": "./",
   "start_url": "./",

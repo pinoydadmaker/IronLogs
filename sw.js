@@ -1,4 +1,4 @@
-// IronLog service worker: makes the app work offline and keeps it up to date.
+// IronLogs service worker: makes the app work offline and keeps it up to date.
 //
 // RELEASING A CHANGE: bump VERSION below AND the `?v=` number on the styles.css
 // <link> in index.html (the app version) to the same number. Phones pick the new
