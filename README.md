@@ -26,7 +26,7 @@ When you change the app's files, bump the version number in **two** places (use 
 - `VERSION` at the top of `sw.js`
 - the `?v=` number on the `styles.css` link in the `<head>` of `index.html` (e.g. `styles.css?v=9`); the page reads its version from there
 
-Phones pick the new version up the next time the app is opened or brought back to the foreground (a short "Updated — reloading" message appears, and a workout in progress is kept). The version you're running is shown in small text at the bottom of the page (e.g. "IronLog v9").
+Phones pick the new version up the next time the app is opened or brought back to the foreground (a short "Updated — reloading" message appears, and a workout in progress is kept). The version you're running is shown in small text at the bottom of the page (e.g. "IronLogs v9").
 
 ## Changing styles (Tailwind)
 The page is styled with [Tailwind CSS](https://tailwindcss.com) classes, but there is no Tailwind script in the page any more: the CSS is pre-built into `styles.css` (much faster on a phone). `styles.css` only contains the classes that appear in `index.html`, so **if you add a Tailwind class that isn't used anywhere yet, rebuild it** (needs [Node.js](https://nodejs.org)):
