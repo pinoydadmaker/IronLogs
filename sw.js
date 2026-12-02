@@ -3,7 +3,7 @@
 // RELEASING A CHANGE: bump VERSION below AND the `?v=` number on the styles.css
 // <link> in index.html (the app version) to the same number. Phones pick the new
 // version up the next time the app is opened or brought back to the foreground.
-const VERSION = '8';
+const VERSION = '9';
 const CACHE_VERSION = 'ironlog-v' + VERSION;
 
 const INDEX_URL = new URL('./index.html', self.location).href;
