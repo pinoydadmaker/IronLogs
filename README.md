@@ -3,6 +3,7 @@ personal workout logs
 
 ## Features
 - Log workouts (sets, reps, weight or bodyweight), daily bodyweight goals and cardio
+- **Daily bodyweight goals**: +10 / +20 / +25 / Add collect reps as *pending* (shown in amber on each goal, kept even if the app is closed); tap the amber **Log** button to add them to today. Pending reps left from an earlier day are logged to that day automatically
 - History, session volume trends, volume by muscle group and personal records
 - **Last time hints**: each exercise shows what you did the last time you logged it; the weight/reps boxes are pre-hinted with those numbers, and **Use last** copies all of last time's sets
 - **Rest timer**: each exercise has its own rest time — pick 1:00 / 1:30 / 2:00 / 3:00 right under the exercise name, or tap **Start** there. With "Auto-start when a set is checked" (in Session Details) on, ticking a set starts that exercise's rest. The time you pick is remembered per exercise for your next workout. ±15s, a boxing-bell "ding-ding-ding" and a vibration when rest is over
@@ -23,9 +24,9 @@ Offline mode needs the app served over `https://` (it won't work by opening `ind
 When you change the app's files, bump the version number in **two** places (use the same number in both):
 
 - `VERSION` at the top of `sw.js`
-- the `?v=` number on the `styles.css` link in the `<head>` of `index.html` (e.g. `styles.css?v=7`); the page reads its version from there
+- the `?v=` number on the `styles.css` link in the `<head>` of `index.html` (e.g. `styles.css?v=9`); the page reads its version from there
 
-Phones pick the new version up the next time the app is opened or brought back to the foreground (a short "Updated — reloading" message appears, and a workout in progress is kept). The version you're running is shown in small text at the bottom of the page (e.g. "IronLog v7").
+Phones pick the new version up the next time the app is opened or brought back to the foreground (a short "Updated — reloading" message appears, and a workout in progress is kept). The version you're running is shown in small text at the bottom of the page (e.g. "IronLog v9").
 
 ## Changing styles (Tailwind)
 The page is styled with [Tailwind CSS](https://tailwindcss.com) classes, but there is no Tailwind script in the page any more: the CSS is pre-built into `styles.css` (much faster on a phone). `styles.css` only contains the classes that appear in `index.html`, so **if you add a Tailwind class that isn't used anywhere yet, rebuild it** (needs [Node.js](https://nodejs.org)):

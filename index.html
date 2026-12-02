@@ -57,7 +57,7 @@
   <!-- Built from src/input.css with Tailwind (see README: "Changing styles").
        APP VERSION: the ?v= number below is the app version. When releasing a change, bump it
        together with VERSION in sw.js (same number). -->
-  <link id="appStyles" rel="stylesheet" href="styles.css?v=8" />
+  <link id="appStyles" rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
   <!-- Top Bar -->
@@ -79,15 +79,16 @@
         </div>
 
         <!-- Export / Import -->
-        <button id="exportBtn" type="button" title="Export workouts as JSON" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white">
+        <button id="exportBtn" type="button" title="Export workouts as JSON" aria-label="Export backup" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white">
           <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-download h-3.5 w-3.5" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
           <span class="hidden sm:inline">Export</span>
         </button>
-        <label for="importInput" title="Import workouts JSON" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white">
+        <!-- visually hidden but focusable, so Import works from the keyboard; the label shows the focus ring -->
+        <input id="importInput" type="file" accept="application/json,.json" aria-label="Import backup" class="peer sr-only" />
+        <label for="importInput" title="Import workouts JSON" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500">
           <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-upload h-3.5 w-3.5" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
           <span class="hidden sm:inline">Import</span>
         </label>
-        <input id="importInput" type="file" accept="application/json,.json" class="hidden" />
       </div>
     </div>
 
@@ -123,7 +124,7 @@
             <h2 id="iconNoticeTitle" class="text-sm font-semibold text-white">Get the new IronLog icon</h2>
             <p class="mt-0.5 text-xs text-slate-400">If your Home Screen icon already looks like this one, just tap <span class="font-semibold text-white">Got it</span>. Otherwise your Home Screen keeps the old icon until you add the app again. <span class="font-semibold text-amber-300">Removing the app deletes its data, so export a backup first.</span></p>
             <ol class="mt-2 space-y-1 text-xs text-slate-300">
-              <li><span class="font-bold text-sky-300">1.</span> Tap <span class="font-semibold text-white">Export backup</span> below.</li>
+              <li><span class="font-bold text-sky-300">1.</span> Tap <span class="font-semibold text-white">Export backup</span> below and choose <span class="font-semibold text-white">Save to Files</span>.</li>
               <li><span class="font-bold text-sky-300">2.</span> Open the <span class="font-semibold text-white">Files</span> app and check the backup file (ironlog-workouts-….json) is there. <span class="font-semibold text-amber-300">Don't continue if it isn't.</span></li>
               <li><span class="font-bold text-sky-300">3.</span> Remove IronLog from your Home Screen (press and hold → <span class="font-semibold text-white">Remove App</span>).</li>
               <li><span class="font-bold text-sky-300">4.</span> Open <span class="font-semibold text-white">pinoydadmaker.github.io/IronLogs</span> in Safari → Share → <span class="font-semibold text-white">Add to Home Screen</span>.</li>
@@ -163,15 +164,22 @@
       <!-- Daily Bodyweight Goals -->
       <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5">
         <div class="flex flex-wrap items-center justify-between gap-2 pb-3">
-          <div class="flex items-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-flame h-4 w-4 text-amber-400" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+          <div class="flex min-w-0 items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-flame h-4 w-4 shrink-0 text-amber-400" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
             <h2 class="text-sm font-semibold text-white">Daily Bodyweight Goals</h2>
             <span id="dailyGoalsDateBadge" class="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-400 tabular-nums">Today</span>
           </div>
-          <button id="toggleAddGoalBtn" type="button" class="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus h-3.5 w-3.5" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-            <span>Add Goal</span>
-          </button>
+          <!-- Add Goal and Log share one row; Log (pending goal reps) sits on the right -->
+          <div class="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
+            <button id="toggleAddGoalBtn" type="button" class="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus h-3.5 w-3.5" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              <span>Add Goal</span>
+            </button>
+            <button id="logGoalsBtn" type="button" disabled aria-label="Log pending goal reps" class="relative inline-flex min-h-[36px] shrink-0 items-center rounded-lg border border-amber-400 bg-amber-400 px-4 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-amber-400">
+              <span>Log</span>
+              <span id="logGoalsCount" class="absolute -right-1.5 -top-1.5 hidden min-w-[1rem] rounded-full bg-slate-950 px-1 text-center text-[10px] font-bold leading-4 text-amber-300 ring-1 ring-amber-400/70 tabular-nums" aria-hidden="true"></span>
+            </button>
+          </div>
         </div>
 
         <!-- Add Custom Daily Goal Drafts (hidden when empty) -->
@@ -198,12 +206,12 @@
         </div>
 
         <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-          <select id="cardioMetric" class="h-10 rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 text-sm font-semibold text-slate-200 focus:border-sky-500 focus:outline-none sm:w-44">
+          <select id="cardioMetric" aria-label="Cardio metric" class="h-10 rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 text-sm font-semibold text-slate-200 focus:border-sky-500 focus:outline-none sm:w-44">
             <option value="distance">Distance (mi)</option>
             <option value="time">Time (min)</option>
           </select>
           <div class="flex flex-1 items-center gap-2">
-            <input id="cardioValue" type="number" min="0" step="0.1" placeholder="Enter value..." class="h-10 w-full min-w-0 flex-1 rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none tabular-nums" />
+            <input id="cardioValue" aria-label="Cardio value" type="number" min="0" step="0.1" placeholder="Enter value..." class="h-10 w-full min-w-0 flex-1 rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none tabular-nums" />
             <button id="addCardioBtn" type="button" class="h-10 shrink-0 rounded-xl bg-sky-500 px-4 text-sm font-bold text-slate-950 transition hover:bg-sky-400">Log</button>
           </div>
         </div>
@@ -216,7 +224,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 pb-3">
           <h2 class="text-sm font-semibold text-slate-200">Session Details</h2>
           <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-xs text-slate-400">Workout type <span class="text-slate-500">(pick one or more)</span>:</span>
+            <span class="text-xs text-slate-400">Workout type <span class="text-slate-400">(pick one or more)</span>:</span>
             <button aria-pressed="false" data-template="push" type="button" class="template-btn rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">Push</button>
             <button aria-pressed="false" data-template="pull" type="button" class="template-btn rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">Pull</button>
             <button aria-pressed="false" data-template="legs" type="button" class="template-btn rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">Legs</button>
@@ -281,10 +289,10 @@
       <div class="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="relative flex-1">
           <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-          <input id="historySearch" type="text" placeholder="Search workouts or exercises..." class="w-full rounded-xl border border-slate-700/80 bg-slate-950 py-2 pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none" />
+          <input id="historySearch" aria-label="Search workouts" type="text" placeholder="Search workouts or exercises..." class="w-full rounded-xl border border-slate-700/80 bg-slate-950 py-2 pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none" />
         </div>
         <div class="flex items-center gap-2">
-          <select id="historyMuscleFilter" class="rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-2 text-sm text-slate-200 focus:border-emerald-500 focus:outline-none">
+          <select id="historyMuscleFilter" aria-label="Filter by muscle group" class="rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-2 text-sm text-slate-200 focus:border-emerald-500 focus:outline-none">
             <option value="All">All Muscles</option>
             <option value="Chest">Chest</option>
             <option value="Back">Back</option>
@@ -368,7 +376,7 @@
             <h3 class="text-sm font-semibold text-white">Exercise Volume &amp; Personal Records</h3>
             <p class="text-xs text-slate-400">Best single-set weight, best set volume, and cumulative tonnage per lift.</p>
           </div>
-          <input id="prSearch" type="text" placeholder="Filter exercise..." class="rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none sm:w-52" />
+          <input id="prSearch" aria-label="Filter exercises" type="text" placeholder="Filter exercise..." class="rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none sm:w-52" />
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-sm">
@@ -388,7 +396,7 @@
       </div>
     </section>
 
-    <p id="appVersion" class="pt-8 text-center text-[11px] text-slate-600 tabular-nums">IronLog</p>
+    <p id="appVersion" class="pt-8 text-center text-[11px] text-slate-400 tabular-nums">IronLog</p>
   </main>
 
   <!-- Exercise Autocomplete Datalist -->
@@ -419,7 +427,7 @@
 
   <!-- Confirmation Modal -->
   <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
-    <div class="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl">
+    <div role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle" aria-describedby="confirmModalMessage" class="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl">
       <h3 id="confirmModalTitle" class="text-base font-bold text-white">Confirm Action</h3>
       <p id="confirmModalMessage" class="mt-1.5 text-sm text-slate-300">Are you sure?</p>
       <div class="mt-5 flex justify-end gap-2.5">
@@ -448,7 +456,7 @@
   </div>
 
   <!-- Toast Notification -->
-  <div id="toast" class="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 translate-y-4 rounded-xl border border-emerald-500/40 bg-slate-900/95 px-4 py-2.5 text-sm font-medium text-emerald-300 opacity-0 shadow-xl backdrop-blur-md transition-all duration-200"></div>
+  <div id="toast" role="status" aria-live="polite" aria-atomic="true" class="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 translate-y-4 rounded-xl border border-emerald-500/40 bg-slate-900/95 px-4 py-2.5 text-sm font-medium text-emerald-300 opacity-0 shadow-xl backdrop-blur-md transition-all duration-200"></div>
 
   <script>
     (function () {
@@ -462,6 +470,7 @@
       const DAILY_LOGS_KEY = 'ironlog_daily_logs_v1';
       const CARDIO_KEY = 'ironlog_cardio_v1';
       const REST_KEY = 'ironlog_rest_v1';
+      const GOAL_PENDING_KEY = 'ironlog_goal_pending_v1'; // goal reps tapped in but not logged yet (not exported)
       const ICON_NOTICE_KEY = 'ironlog_icon_notice_v1'; // 'fresh' | 'pending' | 'dismissed' (not exported)
       const DRAFT_KEY = 'ironlog_draft_v1'; // in-progress workout, so it survives the app being closed
       const REST_RUNNING_KEY = 'ironlog_rest_running_v1'; // end time of a rest that is counting down
@@ -817,21 +826,50 @@
         }, 2600);
       }
 
+      let confirmReturnFocus = null;
+
       function openConfirm(title, message, onConfirm) {
         document.getElementById('confirmModalTitle').textContent = title;
         document.getElementById('confirmModalMessage').textContent = message;
         pendingConfirmAction = onConfirm;
         const modal = document.getElementById('confirmModal');
+        if (modal.classList.contains('hidden')) confirmReturnFocus = document.activeElement;
         modal.classList.remove('hidden');
         modal.classList.add('flex');
+        document.getElementById('confirmCancelBtn').focus(); // the safe choice gets focus
       }
 
       function closeConfirm() {
         const modal = document.getElementById('confirmModal');
+        const wasOpen = !modal.classList.contains('hidden');
         modal.classList.add('hidden');
         modal.classList.remove('flex');
         pendingConfirmAction = null;
+        const back = confirmReturnFocus;
+        confirmReturnFocus = null;
+        if (wasOpen && back && back.isConnected && typeof back.focus === 'function') back.focus();
       }
+
+      // Escape cancels; Tab stays inside the dialog
+      document.getElementById('confirmModal').addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeConfirm();
+        } else if (e.key === 'Tab') {
+          const cancel = document.getElementById('confirmCancelBtn');
+          const ok = document.getElementById('confirmOkBtn');
+          if (e.shiftKey && document.activeElement === cancel) {
+            e.preventDefault();
+            ok.focus();
+          } else if (!e.shiftKey && document.activeElement === ok) {
+            e.preventDefault();
+            cancel.focus();
+          } else if (document.activeElement !== cancel && document.activeElement !== ok) {
+            e.preventDefault();
+            cancel.focus();
+          }
+        }
+      });
 
       // Persistence
       let storageProblem = false;
@@ -1007,9 +1045,9 @@
             ${icon('history', 'h-3.5 w-3.5 shrink-0 self-start mt-px text-sky-400')}
             <p class="min-w-0 text-xs leading-snug text-slate-400">
               <span class="font-semibold text-sky-300">Last time</span>
-              <span class="text-slate-500">(${escapeHtml(formatShortDate(last.date))})</span>
+              <span class="text-slate-400">(${escapeHtml(formatShortDate(last.date))})</span>
               <span class="text-slate-200 tabular-nums">${escapeHtml(summarizeSets(last))}</span>
-              <span class="text-slate-500">${suffix}</span>
+              <span class="text-slate-400">${suffix}</span>
             </p>
           </div>
           <button type="button" data-ex-id="${escapeHtml(ex.id)}" data-action="use-last"
@@ -1118,7 +1156,7 @@
       // { duration, autoStart } from storage or an imported file; null when not usable
       function sanitizeRestSettings(raw) {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-        return { duration: sanitizeNumber(raw.duration, { min: 15, max: 900, integer: true, fallback: 90 }), autoStart: raw.autoStart !== false };
+        return { duration: sanitizeNumber(raw.duration, { min: 15, max: 900, integer: true, fallback: 90 }), autoStart: typeof raw.autoStart === 'boolean' ? raw.autoStart : true }; // only a real boolean counts
       }
 
       function loadRestSettings() {
@@ -1197,7 +1235,11 @@
           const Ctx = window.AudioContext || window.webkitAudioContext;
           if (!Ctx) return;
           if (!rest.audioCtx) rest.audioCtx = new Ctx();
-          if (rest.audioCtx.state === 'suspended') rest.audioCtx.resume();
+          // iOS can also report 'interrupted'
+          if (rest.audioCtx.state !== 'running') {
+            const resumed = rest.audioCtx.resume();
+            if (resumed && resumed.catch) resumed.catch(() => {});
+          }
         } catch (e) {
           // sound is optional
         }
@@ -1276,11 +1318,16 @@
             // sound is optional
           }
         };
-        // iOS suspends the audio context while the app is in the background
+        // iOS suspends the audio context while the app is in the background. Only play once it is
+        // really running again; otherwise skip the sound (the vibration still happens), so a queued
+        // bell can't go off later at a random moment.
         if (ctx.state !== 'running') {
           Promise.resolve()
             .then(() => ctx.resume())
-            .then(play, play);
+            .catch(() => {})
+            .then(() => {
+              if (ctx.state === 'running') play();
+            });
         } else {
           play();
         }
@@ -1288,6 +1335,10 @@
 
       function updateRestBar() {
         const remaining = (rest.endsAt - Date.now()) / 1000;
+        if (remaining < -60) {
+          stopRest(); // ended long ago while the app was frozen: clear quietly, like on launch
+          return;
+        }
         if (remaining <= 0) {
           finishRest();
           return;
@@ -1325,7 +1376,22 @@
         rest.exId = typeof saved.exId === 'string' ? sanitizeId(saved.exId, '') : '';
         showRestBar(endsAt);
         // the bell needs one tap first (browser audio rules), so unlock it on the next touch
-        document.addEventListener('pointerdown', primeAudio, { once: true, capture: true });
+        unlockAudioOnNextTap();
+      }
+
+      // Keeps trying on taps until the audio context is running (iOS may need more than one)
+      function unlockAudioOnNextTap() {
+        const events = ['pointerdown', 'touchend', 'click'];
+        const handler = () => {
+          primeAudio();
+          const ctx = rest.audioCtx;
+          const done = () => {
+            if (ctx && ctx.state === 'running') events.forEach((t) => document.removeEventListener(t, handler, true));
+          };
+          done();
+          if (ctx && ctx.state !== 'running') setTimeout(done, 300);
+        };
+        events.forEach((t) => document.addEventListener(t, handler, true));
       }
 
       function showRestBar(endsAt) {
@@ -1387,6 +1453,8 @@
           kgBtn.className = 'rounded-md bg-emerald-500 px-2.5 py-1 text-slate-950 font-bold transition';
           lbsBtn.className = 'rounded-md px-2.5 py-1 text-slate-400 hover:text-white transition';
         }
+        lbsBtn.setAttribute('aria-pressed', String(unit === 'lbs'));
+        kgBtn.setAttribute('aria-pressed', String(unit === 'kg'));
       }
 
       // Tabs
@@ -1402,6 +1470,8 @@
               ? 'bg-slate-800 text-emerald-400 shadow-sm'
               : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
           }`;
+          if (isActive) btn.setAttribute('aria-current', 'page');
+          else btn.removeAttribute('aria-current');
         });
         if (tab === 'history') renderHistory();
         if (tab === 'analytics') renderAnalytics();
@@ -1675,21 +1745,21 @@
                         isBw
                           ? `<div class="flex h-[34px] items-center justify-center rounded-lg border border-amber-500/25 bg-amber-500/10 px-2 text-xs font-bold text-amber-300">BW</div>`
                           : `<input type="number" inputmode="decimal" min="0" step="2.5" placeholder="${escapeHtml(lastSetPlaceholder(ex, setIdx, 'weight'))}" value="${escapeHtml(s.weight)}"
-                              data-action="edit-weight"
+                              data-action="edit-weight" aria-label="Set ${setIdx + 1} weight"
                               class="w-full rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-center text-sm font-medium text-white placeholder-slate-600 focus:border-emerald-500 focus:outline-none tabular-nums" />`
                       }
                     </div>
                     <div class="col-span-3 sm:col-span-3">
                       <input type="number" inputmode="numeric" min="0" step="1" placeholder="${escapeHtml(lastSetPlaceholder(ex, setIdx, 'reps'))}" value="${escapeHtml(s.reps)}"
-                        data-action="edit-reps"
+                        data-action="edit-reps" aria-label="Set ${setIdx + 1} reps"
                         class="w-full rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-center text-sm font-medium text-white placeholder-slate-600 focus:border-emerald-500 focus:outline-none tabular-nums" />
                     </div>
                     <div class="col-span-3 min-w-0 text-center sm:col-span-3 sm:text-right">
                       <span class="set-vol text-xs font-semibold ${isBw ? 'text-amber-300' : 'text-emerald-300'} tabular-nums sm:text-sm">${formatNumber(vol)}</span>
-                      <span class="hidden text-[11px] text-slate-500 sm:inline"> ${isBw ? 'reps' : safeUnit}</span>
+                      <span class="hidden text-[11px] text-slate-400 sm:inline"> ${isBw ? 'reps' : safeUnit}</span>
                     </div>
                     <div class="col-span-2 flex items-center justify-end gap-1 sm:col-span-2">
-                      <button type="button" data-action="toggle-set" title="Mark set complete"
+                      <button type="button" data-action="toggle-set" title="Mark set complete" aria-label="Set ${setIdx + 1} done" aria-pressed="${Boolean(s.done)}"
                         class="rounded-lg p-1.5 transition ${
                           s.done
                             ? 'bg-emerald-500/20 text-emerald-400'
@@ -1697,7 +1767,7 @@
                         }">
                         ${icon('check', 'h-3.5 w-3.5')}
                       </button>
-                      <button type="button" data-action="remove-set" title="Remove set"
+                      <button type="button" data-action="remove-set" title="Remove set" aria-label="Remove set ${setIdx + 1}"
                         class="rounded-lg p-1.5 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400">
                         ${icon('x', 'h-3.5 w-3.5')}
                       </button>
@@ -1714,16 +1784,16 @@
                     <span class="hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-xs font-bold text-slate-300 sm:inline-flex">${exIdx + 1}</span>
                     <div class="flex min-w-0 flex-col gap-2 sm:flex-1">
                       <input type="text" list="exerciseSuggestions" placeholder="Exercise name (e.g., Bench Press or Pull-Ups)" value="${escapeHtml(ex.name)}"
-                        data-ex-id="${safeExId}" data-action="edit-ex-name"
+                        data-ex-id="${safeExId}" data-action="edit-ex-name" aria-label="Exercise ${exIdx + 1} name"
                         class="w-full rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 py-2 text-sm font-semibold text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none sm:flex-1" />
                       ${restRowHtml(ex)}
                     </div>
                     <div class="flex items-center gap-2">
-                      <select data-ex-id="${safeExId}" data-action="edit-ex-muscle"
+                      <select data-ex-id="${safeExId}" data-action="edit-ex-muscle" aria-label="Exercise ${exIdx + 1} muscle group"
                         class="flex-1 rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-200 focus:border-emerald-500 focus:outline-none sm:w-32">
                         ${muscleOptions}
                       </select>
-                      <button type="button" data-ex-id="${safeExId}" data-action="toggle-bw" title="Toggle Bodyweight (reps only)"
+                      <button type="button" data-ex-id="${safeExId}" data-action="toggle-bw" title="Toggle Bodyweight (reps only)" aria-label="Bodyweight (reps only)" aria-pressed="${isBw}"
                         class="rounded-xl border px-2.5 py-2 text-xs font-bold transition ${
                           isBw
                             ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
@@ -1741,7 +1811,7 @@
                         isBw ? `${formatNumber(exStats.reps)} reps` : `${formatNumber(exStats.volume)} ${safeUnit}`
                       }</p>
                     </div>
-                    <button type="button" data-ex-id="${safeExId}" data-action="remove-ex" title="Remove exercise"
+                    <button type="button" data-ex-id="${safeExId}" data-action="remove-ex" title="Remove exercise" aria-label="Remove exercise ${escapeHtml(ex.name.trim() || exIdx + 1)}"
                       class="rounded-xl border border-slate-800 bg-slate-950 p-2 text-slate-400 transition hover:border-rose-500/40 hover:text-rose-400">
                       ${icon('trash-2', 'h-4 w-4')}
                     </button>
@@ -1755,7 +1825,7 @@
                 })()}
 
                 <!-- Column Headers -->
-                <div class="mt-4 mb-1.5 grid grid-cols-12 gap-1.5 px-2.5 sm:gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <div class="mt-4 mb-1.5 grid grid-cols-12 gap-1.5 px-2.5 sm:gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   <div class="col-span-1"><span class="sm:hidden">#</span><span class="hidden sm:inline">Set</span></div>
                   <div class="col-span-3 text-center sm:col-span-3">${isBw ? 'Mode' : `Weight (${safeUnit})`}</div>
                   <div class="col-span-3 text-center sm:col-span-3">Reps</div>
@@ -1771,7 +1841,7 @@
                     ${icon('plus', 'h-3.5 w-3.5')}
                     <span>Add Set</span>
                   </button>
-                  <span class="text-xs text-slate-500 tabular-nums">${formatNumber(exStats.sets)} working sets · ${formatNumber(exStats.reps)} reps</span>
+                  <span data-ex-summary class="text-xs text-slate-400 tabular-nums">${formatNumber(exStats.sets)} working sets · ${formatNumber(exStats.reps)} reps</span>
                 </div>
               </div>
             `;
@@ -1938,7 +2008,7 @@
                         class="rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">
                         Repeat
                       </button>
-                      <button type="button" data-action="delete-workout" data-id="${safeWorkoutId}" title="Delete workout"
+                      <button type="button" data-action="delete-workout" data-id="${safeWorkoutId}" title="Delete workout" aria-label="Delete workout ${escapeHtml(w.title)}"
                         class="rounded-xl border border-slate-800 bg-slate-950 p-2 text-slate-400 transition hover:border-rose-500/40 hover:text-rose-400">
                         ${icon('trash-2', 'h-4 w-4')}
                       </button>
@@ -2117,11 +2187,11 @@
         const prMap = new Map(); // a Map, so names like "__proto__" are just names
         workouts.forEach((w) => {
           w.exercises.forEach((ex) => {
-            const key = ex.name.trim().toLowerCase();
+            const key = normalizeExName(ex.name); // same matching as the "last time" hints
             const isBw = Boolean(ex.isBodyweight);
             if (!prMap.has(key)) {
               prMap.set(key, {
-                name: ex.name.trim(),
+                name: ex.name.trim().replace(/\s+/g, ' '),
                 muscle: ex.muscle,
                 isBodyweight: isBw,
                 maxWeight: 0,
@@ -2182,7 +2252,7 @@
             title: 'Push Day A',
             date: daysAgoISO(10),
             notes: 'Focused on controlled eccentric',
-            unit,
+            unit: 'lbs', // the sample numbers are pounds
             exercises: [
               { name: 'Barbell Bench Press', muscle: 'Chest', sets: [{ weight: 175, reps: 8 }, { weight: 175, reps: 8 }, { weight: 175, reps: 8 }] },
               { name: 'Overhead Press', muscle: 'Shoulders', sets: [{ weight: 110, reps: 8 }, { weight: 110, reps: 8 }, { weight: 110, reps: 7 }] },
@@ -2194,7 +2264,7 @@
             title: 'Pull Day A',
             date: daysAgoISO(8),
             notes: 'Strong lat engagement',
-            unit,
+            unit: 'lbs', // the sample numbers are pounds
             exercises: [
               { name: 'Barbell Row', muscle: 'Back', sets: [{ weight: 150, reps: 8 }, { weight: 150, reps: 8 }, { weight: 150, reps: 8 }] },
               { name: 'Lat Pulldown', muscle: 'Back', sets: [{ weight: 135, reps: 10 }, { weight: 135, reps: 10 }, { weight: 135, reps: 10 }] },
@@ -2206,7 +2276,7 @@
             title: 'Leg Day A',
             date: daysAgoISO(6),
             notes: 'Depth felt solid on squats',
-            unit,
+            unit: 'lbs', // the sample numbers are pounds
             exercises: [
               { name: 'Back Squat', muscle: 'Legs', sets: [{ weight: 215, reps: 6 }, { weight: 215, reps: 6 }, { weight: 215, reps: 6 }] },
               { name: 'Romanian Deadlift', muscle: 'Legs', sets: [{ weight: 185, reps: 8 }, { weight: 185, reps: 8 }, { weight: 185, reps: 8 }] },
@@ -2218,7 +2288,7 @@
             title: 'Push Day B',
             date: daysAgoISO(4),
             notes: '+5 lbs on bench press',
-            unit,
+            unit: 'lbs', // the sample numbers are pounds
             exercises: [
               { name: 'Barbell Bench Press', muscle: 'Chest', sets: [{ weight: 180, reps: 8 }, { weight: 180, reps: 8 }, { weight: 180, reps: 8 }] },
               { name: 'Incline Dumbbell Press', muscle: 'Chest', sets: [{ weight: 65, reps: 10 }, { weight: 65, reps: 10 }, { weight: 65, reps: 9 }] },
@@ -2230,7 +2300,7 @@
             title: 'Pull Day B',
             date: daysAgoISO(2),
             notes: 'Added a 4th set on rows',
-            unit,
+            unit: 'lbs', // the sample numbers are pounds
             exercises: [
               { name: 'Barbell Row', muscle: 'Back', sets: [{ weight: 155, reps: 8 }, { weight: 155, reps: 8 }, { weight: 155, reps: 8 }, { weight: 155, reps: 7 }] },
               { name: 'Seated Cable Row', muscle: 'Back', sets: [{ weight: 130, reps: 10 }, { weight: 130, reps: 10 }, { weight: 130, reps: 10 }] },
@@ -2243,7 +2313,7 @@
         });
 
         workouts = [...samples, ...workouts].slice(0, MAX_WORKOUTS);
-        workouts.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        workouts.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
         saveStorage('workouts');
         updateHistoryBadge();
         if (activeTab === 'history') renderHistory();
@@ -2326,6 +2396,8 @@
             card.querySelector('.ex-vol').textContent = isBw
               ? `${formatNumber(exStats.reps)} reps`
               : `${formatNumber(exStats.volume)} ${unit}`;
+            const summary = card.querySelector('[data-ex-summary]');
+            if (summary) summary.textContent = `${formatNumber(exStats.sets)} working sets · ${formatNumber(exStats.reps)} reps`;
           }
           updateLiveSummary();
         }
@@ -2401,6 +2473,7 @@
             ['border-slate-800/80', 'bg-slate-950/70'].forEach((c) => row.classList.toggle(c, !done));
             ['bg-emerald-500/20', 'text-emerald-400'].forEach((c) => btn.classList.toggle(c, done));
             ['text-slate-500', 'hover:bg-slate-800', 'hover:text-slate-200'].forEach((c) => btn.classList.toggle(c, !done));
+            btn.setAttribute('aria-pressed', String(done));
             scheduleDraftSave();
             if (s.done && rest.autoStart) startRest(ex.restSec, ex.id);
           }
@@ -2456,36 +2529,53 @@
             saveStorage('workouts');
             updateHistoryBadge();
             renderHistory();
+            renderDailyGoals(); // reps from that workout no longer count
+            renderSession(); // "last time" hints follow (the in-progress workout itself is kept)
             showToast('Workout deleted');
           });
         } else if (btn.dataset.action === 'repeat-workout') {
           const w = workouts.find((x) => x.id === id);
           if (!w) return;
-          document.getElementById('workoutTitle').value = w.title;
-          document.getElementById('workoutDate').value = todayISO();
-          document.getElementById('workoutNotes').value = '';
-          sessionExercises = w.exercises.map((ex) => ({
-            id: uid(),
-            name: ex.name,
-            muscle: ex.muscle,
-            isBodyweight: Boolean(ex.isBodyweight),
-            restSec: restFor(ex.name),
-            restPicked: false,
-            sets: ex.sets.map((s) => ({
-              id: uid(),
-              weight: ex.isBodyweight ? '' : displayWeight(s.weight, w.unit),
-              reps: String(s.reps),
-              done: false
-            }))
-          }));
-          renderSession();
-          switchTab('log');
-          showToast(`Loaded "${w.title}" into Log tab`);
+          if (isBlankSession()) repeatWorkout(w);
+          else openConfirm('Replace your current workout?', `The workout you're logging will be replaced with "${w.title}".`, () => repeatWorkout(w));
         }
       });
 
+      // Load a saved workout into the Log tab as a fresh session
+      function repeatWorkout(w) {
+        selectedTypes = [];
+        lastAutoTitle = '';
+        renderTypeButtons();
+        document.getElementById('workoutTitle').value = w.title;
+        autoDate = todayISO();
+        document.getElementById('workoutDate').value = autoDate;
+        document.getElementById('workoutNotes').value = '';
+        sessionExercises = w.exercises.map((ex) => ({
+          id: uid(),
+          name: ex.name,
+          muscle: ex.muscle,
+          isBodyweight: Boolean(ex.isBodyweight),
+          manualBwOverride: true, // keep the saved BW setting even if the name is edited
+          restSec: restFor(ex.name),
+          restPicked: false,
+          sets: ex.sets.map((s) => ({
+            id: uid(),
+            weight: ex.isBodyweight ? '' : displayWeight(s.weight, w.unit),
+            reps: String(s.reps),
+            done: false
+          }))
+        }));
+        renderSession();
+        switchTab('log');
+        showToast(`Loaded "${w.title}" into Log tab`);
+      }
+
       // Analytics actions
-      document.getElementById('prSearch').addEventListener('input', renderPRTable);
+      let prSearchTimer = null;
+      document.getElementById('prSearch').addEventListener('input', () => {
+        clearTimeout(prSearchTimer);
+        prSearchTimer = setTimeout(renderPRTable, 150);
+      });
       document.getElementById('analyticsChartsWrap').addEventListener('click', (e) => {
         if (e.target.closest('[data-chart-retry]')) renderAnalytics();
       });
@@ -2494,17 +2584,63 @@
       document.getElementById('loadSampleBtnAnalytics').addEventListener('click', loadSampleWorkouts);
 
       // Export & Import JSON
-      function exportBackup() {
-        const blob = new Blob([JSON.stringify({ unit, workouts, dailyGoals, dailyLogs, cardioLogs, restByExercise: Object.fromEntries(restByExercise), restSettings: { duration: rest.duration, autoStart: rest.autoStart } }, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
+      // iPhone/iPad (an iPad can report a Mac user agent, but has touch)
+      function isIOSDevice() {
+        return /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+      }
+
+      function downloadBackup(json, filename) {
+        const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
         const a = document.createElement('a');
         a.href = url;
-        a.download = `ironlog-workouts-${todayISO()}.json`;
+        a.download = filename;
         document.body.appendChild(a);
         a.click();
         a.remove();
-        URL.revokeObjectURL(url);
+        // revoking right away can cancel the download in WebKit; the URL is tiny, so keep it a minute
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
         showToast('Exported workouts JSON');
+      }
+
+      // Must run straight from the tap (no await before share()) so iOS allows the Share Sheet
+      let shareInProgress = false; // one Share Sheet at a time (a double tap must not also download)
+      function exportBackup() {
+        if (shareInProgress) return;
+        const json = JSON.stringify({ unit, workouts, dailyGoals, dailyLogs, cardioLogs, restByExercise: Object.fromEntries(restByExercise), restSettings: { duration: rest.duration, autoStart: rest.autoStart } }, null, 2);
+        const filename = `ironlog-workouts-${todayISO()}.json`;
+        // iOS home-screen apps can't reliably download files: use the Share Sheet (-> Save to Files)
+        if (isIOSDevice() && typeof File === 'function' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
+          let file = null;
+          try {
+            file = new File([json], filename, { type: 'application/json' });
+            if (!navigator.canShare({ files: [file] })) file = null;
+          } catch (e) {
+            file = null;
+          }
+          if (file) {
+            let shared;
+            try {
+              shared = navigator.share({ files: [file] });
+            } catch (e) {
+              downloadBackup(json, filename);
+              return;
+            }
+            shareInProgress = true;
+            // safety net: if the share promise never settles, don't leave Export dead for the session
+            const unstick = setTimeout(() => { shareInProgress = false; }, 60000);
+            Promise.resolve(shared).then(
+              () => showToast('Backup shared. Check it is in the Files app.'),
+              (err) => {
+                const name = err && err.name;
+                if (name === 'AbortError') showToast('Export cancelled');
+                else if (name === 'InvalidStateError') { /* a share sheet is already open: ignore */ }
+                else downloadBackup(json, filename);
+              }
+            ).finally(() => { clearTimeout(unstick); shareInProgress = false; });
+            return;
+          }
+        }
+        downloadBackup(json, filename);
       }
       document.getElementById('exportBtn').addEventListener('click', exportBackup);
 
@@ -2537,6 +2673,7 @@
             if (parsed.unit !== undefined) next.unit = sanitizeUnit(parsed.unit, ['lbs', 'kg'], unit);
             if (Array.isArray(parsed.dailyGoals)) next.dailyGoals = sanitizeDailyGoals(parsed.dailyGoals);
             if (parsed.dailyLogs && typeof parsed.dailyLogs === 'object') next.dailyLogs = sanitizeDailyLogs(parsed.dailyLogs);
+            next.goalsReplaced = next.dailyGoals !== dailyGoals || next.dailyLogs !== dailyLogs;
             if (Array.isArray(parsed.cardioLogs)) next.cardioLogs = sanitizeCardioLogs(parsed.cardioLogs, next.unit);
             // rest times (files exported before this existed simply don't have these)
             if (parsed.restByExercise && typeof parsed.restByExercise === 'object' && !Array.isArray(parsed.restByExercise)) next.restByExercise = sanitizeRestByExercise(parsed.restByExercise);
@@ -2559,6 +2696,11 @@
             dailyLogs = next.dailyLogs;
             cardioLogs = next.cardioLogs;
             workouts = nextWorkouts;
+            if (next.goalsReplaced) {
+              // unlogged reps belong to the replaced goals/logs: don't add them onto the imported data
+              goalPending = { date: todayISO(), reps: Object.create(null) };
+              saveGoalPending();
+            }
             if (next.restByExercise) {
               restByExercise = next.restByExercise;
               saveRestByExercise();
@@ -2587,6 +2729,8 @@
             commit
           );
         };
+        // e.g. an iCloud file that isn't downloaded while offline
+        reader.onerror = () => showToast('Could not read file.', true);
         reader.readAsText(file);
         e.target.value = '';
       });
@@ -2626,8 +2770,129 @@
         return { quickReps, workoutReps, total: quickReps + workoutReps };
       }
 
+      // Pending goal reps: +10/+20/+25/Add collect here (per goal, for one day) until Log is tapped.
+      // Saved to localStorage right away so they survive iOS closing the app.
+      let goalPending = { date: '', reps: Object.create(null) };
+
+      function sanitizeGoalPending(raw) {
+        const clean = { date: '', reps: Object.create(null) };
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return clean;
+        if (typeof raw.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date) || sanitizeDate(raw.date) !== raw.date) return clean;
+        clean.date = raw.date;
+        if (!raw.reps || typeof raw.reps !== 'object' || Array.isArray(raw.reps)) return clean;
+        const entries = Object.entries(raw.reps).slice(0, MAX_GOALS * 2);
+        for (const [goalId, val] of entries) {
+          if (FORBIDDEN_KEYS.has(goalId) || !/^[a-zA-Z0-9_-]{1,64}$/.test(goalId)) continue;
+          const reps = sanitizeNumber(val, { min: 0, max: 100000, integer: true });
+          if (reps > 0) clean.reps[goalId] = reps;
+        }
+        return clean;
+      }
+
+      function loadGoalPending() {
+        try {
+          goalPending = sanitizeGoalPending(JSON.parse(localStorage.getItem(GOAL_PENDING_KEY) || 'null'));
+        } catch (e) {
+          goalPending = sanitizeGoalPending(null);
+        }
+      }
+
+      function saveGoalPending() {
+        try {
+          if (Object.keys(goalPending.reps).length === 0) localStorage.removeItem(GOAL_PENDING_KEY);
+          else localStorage.setItem(GOAL_PENDING_KEY, JSON.stringify({ date: goalPending.date, reps: goalPending.reps }));
+        } catch (e) {
+          // storage full/blocked: pending still works for this session
+        }
+      }
+
+      // Drop pending reps of goals that no longer exist
+      function prunePendingGoals() {
+        const ids = new Set(dailyGoals.map((g) => g.id));
+        let changed = false;
+        Object.keys(goalPending.reps).forEach((id) => {
+          if (!ids.has(id)) {
+            delete goalPending.reps[id];
+            changed = true;
+          }
+        });
+        if (changed) saveGoalPending();
+      }
+
+      // Adds pending reps into the day's logged reps; returns [{ goal, reps }]
+      function commitPending(date) {
+        prunePendingGoals();
+        const done = [];
+        Object.entries(goalPending.reps).forEach(([goalId, reps]) => {
+          const goal = dailyGoals.find((g) => g.id === goalId);
+          if (!goal || reps <= 0) return;
+          if (!dailyLogs[date]) dailyLogs[date] = Object.create(null);
+          dailyLogs[date][goalId] = Math.min(100000, (dailyLogs[date][goalId] || 0) + reps); // same cap as on load
+          done.push({ goal, reps });
+        });
+        goalPending = { date: todayISO(), reps: Object.create(null) };
+        if (done.length) saveStorage('logs');
+        saveGoalPending();
+        return done;
+      }
+
+      // Pending reps left from an earlier day were done that day: log them there, don't lose them
+      function flushOldPending(quiet = false) {
+        const today = todayISO();
+        if (goalPending.date === today) return '';
+        const count = Object.keys(goalPending.reps).length;
+        if (count && goalPending.date && goalPending.date < today) {
+          const date = goalPending.date;
+          const done = commitPending(date);
+          const total = done.reduce((sum, d) => sum + d.reps, 0);
+          const msg = total > 0 ? `Logged ${formatNumber(total)} pending reps from ${date}` : '';
+          if (msg && !quiet) showToast(msg);
+          return msg;
+        } else {
+          // nothing pending, or a date in the future (clock changed): keep the reps, as today's
+          goalPending.date = today;
+          if (count) saveGoalPending();
+        }
+        return '';
+      }
+
+      function addPendingReps(goalId, reps) {
+        if (!dailyGoals.some((g) => g.id === goalId)) return;
+        flushOldPending();
+        goalPending.reps[goalId] = Math.min(100000, (goalPending.reps[goalId] || 0) + reps);
+        saveGoalPending();
+        renderDailyGoals();
+      }
+
+      function renderGoalLogButton() {
+        const btn = document.getElementById('logGoalsBtn');
+        const count = Object.keys(goalPending.reps).length;
+        btn.disabled = count === 0;
+        const badge = document.getElementById('logGoalsCount'); // small count bubble on the button corner
+        badge.textContent = count ? String(count) : '';
+        badge.classList.toggle('hidden', count === 0);
+        btn.setAttribute('aria-label', count ? `Log pending goal reps (${count} goal${count === 1 ? '' : 's'})` : 'Log pending goal reps (nothing pending)');
+      }
+
+      function logPendingGoals() {
+        const flushedMsg = flushOldPending(true);
+        const done = commitPending(todayISO());
+        renderDailyGoals();
+        if (!done.length) {
+          // Just after midnight the only pending reps may be yesterday's: report those instead of the hint
+          showToast(flushedMsg || 'Nothing to log yet: tap +10 / +20 / +25 or Add first.');
+          return;
+        }
+        const parts = done.map((d) => `${formatNumber(d.reps)} ${d.goal.name}`);
+        const summary = parts.length > 3 ? `${parts.slice(0, 3).join(', ')} and ${parts.length - 3} more` : parts.join(', ');
+        // textContent: names are never parsed as HTML
+        showToast(flushedMsg ? `${flushedMsg}; today: ${summary}` : `Logged ${summary}`);
+      }
+
       function renderDailyGoals() {
         const today = todayISO();
+        prunePendingGoals();
+        renderGoalLogButton();
         document.getElementById('dailyGoalsDateBadge').textContent = today;
         const container = document.getElementById('dailyGoalsList');
 
@@ -2648,6 +2913,8 @@
             const target = Math.max(1, parseInt(goal.target, 10) || 100);
             const pct = Math.min(100, Math.round((total / target) * 100));
             const hit = total >= target;
+            const pending = goalPending.reps[goal.id] || 0;
+            const pendingPct = pending && pct < 100 ? Math.max(1, Math.min(100 - pct, Math.round((pending / target) * 100))) : 0; // no sliver next to a full bar
 
             return `
               <div class="rounded-xl border ${hit ? 'border-emerald-500/45 bg-emerald-500/5' : 'border-slate-800 bg-slate-950/75'} p-3.5" data-goal-id="${safeGoalId}">
@@ -2659,21 +2926,28 @@
                     </div>
                     <p class="mt-0.5 text-xs text-slate-400 tabular-nums">
                       <span class="font-bold ${hit ? 'text-emerald-400' : 'text-slate-200'}">${formatNumber(total)}</span> / ${formatNumber(target)} reps (${pct}%)
-                      ${workoutReps > 0 ? `<span class="text-slate-500"> · ${formatNumber(workoutReps)} from workouts</span>` : ''}
+                      ${workoutReps > 0 ? `<span class="text-slate-400"> · ${formatNumber(workoutReps)} from workouts</span>` : ''}
                     </p>
+                    ${
+                      pending > 0
+                        ? `<p class="mt-1"><span class="inline-flex items-center gap-1 rounded-full bg-amber-500/15 py-0.5 pl-2 pr-1 text-[11px] font-semibold text-amber-300 tabular-nums">+${formatNumber(pending)} pending
+                            <button type="button" data-goal-action="clear-pending" data-goal-id="${safeGoalId}" aria-label="Clear pending reps for ${escapeHtml(goal.name)}" title="Clear pending reps" class="rounded-full p-0.5 transition hover:bg-amber-500/25 hover:text-amber-200">${icon('x', 'h-3 w-3')}</button></span></p>`
+                        : ''
+                    }
                   </div>
                   <div class="flex items-center gap-1">
                     ${
                       quickReps > 0
-                        ? `<button type="button" data-goal-action="reset-today" data-goal-id="${safeGoalId}" title="Reset quick-logged reps for today" class="rounded-lg p-1 text-slate-500 transition hover:bg-slate-800 hover:text-slate-200">${icon('rotate-ccw', 'h-3.5 w-3.5')}</button>`
+                        ? `<button type="button" data-goal-action="reset-today" data-goal-id="${safeGoalId}" title="Reset quick-logged reps for today" aria-label="Reset today's logged reps for ${escapeHtml(goal.name)}" class="rounded-lg p-1 text-slate-500 transition hover:bg-slate-800 hover:text-slate-200">${icon('rotate-ccw', 'h-3.5 w-3.5')}</button>`
                         : ''
                     }
-                    <button type="button" data-goal-action="delete-goal" data-goal-id="${safeGoalId}" title="Remove goal" class="rounded-lg p-1 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400">${icon('x', 'h-3.5 w-3.5')}</button>
+                    <button type="button" data-goal-action="delete-goal" data-goal-id="${safeGoalId}" title="Remove goal" aria-label="Remove goal ${escapeHtml(goal.name)}" class="rounded-lg p-1 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400">${icon('x', 'h-3.5 w-3.5')}</button>
                   </div>
                 </div>
 
-                <div class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                <div class="mt-2.5 flex h-2 w-full overflow-hidden rounded-full bg-slate-800">
                   <div class="h-full rounded-full transition-all duration-300 ${hit ? 'bg-emerald-400' : 'bg-amber-400'}" style="width: ${pct}%"></div>
+                  ${pendingPct ? `<div class="h-full rounded-full bg-amber-400/40" style="width: ${pendingPct}%" title="Pending"></div>` : ''}
                 </div>
 
                 <div class="mt-3 flex flex-wrap items-center gap-1.5">
@@ -2681,7 +2955,7 @@
                   <button type="button" data-goal-action="add-reps" data-goal-id="${safeGoalId}" data-reps="20" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">+20</button>
                   <button type="button" data-goal-action="add-reps" data-goal-id="${safeGoalId}" data-reps="25" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">+25</button>
                   <div class="ml-auto flex items-center gap-1">
-                    <input type="number" min="1" step="1" placeholder="Reps" data-goal-input="${safeGoalId}" class="w-16 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none tabular-nums" />
+                    <input type="number" min="1" step="1" placeholder="Reps" data-goal-input="${safeGoalId}" aria-label="Custom reps for ${escapeHtml(goal.name)}" class="w-16 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none tabular-nums" />
                     <button type="button" data-goal-action="add-custom" data-goal-id="${safeGoalId}" class="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-semibold text-emerald-300 transition hover:bg-slate-700">Add</button>
                   </div>
                 </div>
@@ -2707,13 +2981,13 @@
           .map(
             (d) => `
               <div class="flex flex-col gap-2 sm:flex-row sm:items-center" data-draft-id="${escapeHtml(d.id)}">
-                <input type="text" placeholder="Exercise (e.g., Pull-Ups)" value="${escapeHtml(d.name)}" data-draft-field="name"
+                <input type="text" placeholder="Exercise (e.g., Pull-Ups)" value="${escapeHtml(d.name)}" data-draft-field="name" aria-label="New goal exercise"
                   class="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none" />
                 <div class="flex items-center gap-2">
-                  <input type="number" min="1" step="1" placeholder="Target (100)" value="${escapeHtml(d.target)}" data-draft-field="target"
+                  <input type="number" min="1" step="1" placeholder="Target (100)" value="${escapeHtml(d.target)}" data-draft-field="target" aria-label="New goal daily target"
                     class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none sm:w-32" />
                   <button type="button" data-draft-action="save" class="rounded-lg bg-emerald-500/20 px-2.5 py-1.5 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/30">Save</button>
-                  <button type="button" data-draft-action="remove" title="Remove row" class="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-400">
+                  <button type="button" data-draft-action="remove" title="Remove row" aria-label="Remove this goal row" class="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-400">
                     ${icon('x', 'h-3.5 w-3.5')}
                   </button>
                 </div>
@@ -2806,9 +3080,10 @@
         if (action === 'add-reps') {
           const reps = sanitizeNumber(btn.dataset.reps, { min: 0, max: 100000, integer: true });
           if (reps <= 0) return;
-          if (!dailyLogs[today]) dailyLogs[today] = Object.create(null);
-          dailyLogs[today][goalId] = (dailyLogs[today][goalId] || 0) + reps;
-          saveStorage('logs');
+          addPendingReps(goalId, reps); // pending until Log is tapped
+        } else if (action === 'clear-pending') {
+          delete goalPending.reps[goalId];
+          saveGoalPending();
           renderDailyGoals();
         } else if (action === 'add-custom') {
           // The Add button itself carries data-goal-id, so look the input up by goal id
@@ -2820,11 +3095,8 @@
             showToast('Enter how many reps to add.', true);
             return;
           }
-          if (!dailyLogs[today]) dailyLogs[today] = Object.create(null);
-          dailyLogs[today][goalId] = (dailyLogs[today][goalId] || 0) + reps;
           input.value = '';
-          saveStorage('logs');
-          renderDailyGoals();
+          addPendingReps(goalId, reps); // pending until Log is tapped
         } else if (action === 'reset-today') {
           if (dailyLogs[today]) {
             delete dailyLogs[today][goalId];
@@ -2839,12 +3111,14 @@
             () => {
               dailyGoals = dailyGoals.filter((g) => g.id !== goalId);
               saveStorage('goals');
-              renderDailyGoals();
+              renderDailyGoals(); // also drops the goal's pending reps
               showToast('Daily goal removed');
             }
           );
         }
       });
+
+      document.getElementById('logGoalsBtn').addEventListener('click', logPendingGoals);
 
       // Pressing Enter in a goal's reps box adds them, like tapping Add
       document.getElementById('dailyGoalsList').addEventListener('keydown', (e) => {
@@ -2864,7 +3138,13 @@
         if (distOption) distOption.textContent = `Distance (${distUnit})`;
 
         const todaysEntries = cardioLogs.filter((c) => c.date === today);
-        const totalDist = todaysEntries.filter((c) => c.metric === 'distance').reduce((s, c) => s + (parseFloat(c.value) || 0), 0);
+        const KM_PER_MI = 1.609344;
+        const toDistUnit = (c) => {
+          const v = parseFloat(c.value) || 0;
+          if (!c.unit || c.unit === distUnit) return v;
+          return c.unit === 'mi' ? v * KM_PER_MI : v / KM_PER_MI; // mi <-> km
+        };
+        const totalDist = todaysEntries.filter((c) => c.metric === 'distance').reduce((s, c) => s + toDistUnit(c), 0);
         const totalTime = todaysEntries.filter((c) => c.metric === 'time').reduce((s, c) => s + (parseFloat(c.value) || 0), 0);
         const summaryParts = [];
         if (totalDist > 0) summaryParts.push(`${Number(totalDist.toFixed(2))} ${distUnit}`);
@@ -2888,7 +3168,7 @@
                   <span class="font-bold text-white tabular-nums">${escapeHtml(c.value)} ${escapeHtml(suffix)}</span>
                   <span class="rounded-md bg-slate-800/80 px-2 py-0.5 text-[11px] font-medium text-slate-400 tabular-nums">${escapeHtml(stamp)}</span>
                 </div>
-                <button type="button" data-cardio-delete="${escapeHtml(c.id)}" title="Remove cardio entry" class="rounded-lg p-1 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400">
+                <button type="button" data-cardio-delete="${escapeHtml(c.id)}" title="Remove cardio entry" aria-label="Remove cardio entry ${escapeHtml(c.value)} ${escapeHtml(suffix)}" class="rounded-lg p-1 text-slate-500 transition hover:bg-rose-500/15 hover:text-rose-400">
                   ${icon('x', 'h-3.5 w-3.5')}
                 </button>
               </div>
@@ -2963,6 +3243,10 @@
       // A home-screen app can stay open for days: follow the date when it changes
       let lastSeenToday = todayISO();
       function checkDayRollover() {
+        if (goalPending.date !== todayISO() && Object.keys(goalPending.reps).length) {
+          flushOldPending(); // yesterday's pending reps go to yesterday
+          renderDailyGoals();
+        }
         const today = todayISO();
         if (today === lastSeenToday) return;
         const previous = lastSeenToday;
@@ -2982,6 +3266,9 @@
 
       // Init
       loadStorage();
+      loadGoalPending();
+      prunePendingGoals();
+      const oldPendingMsg = flushOldPending(true); // shown below, after the other startup messages
       loadRestSettings();
       loadRestByExercise();
       renderRestSettings();
@@ -2994,11 +3281,12 @@
       switchTab('log');
       document.getElementById('appVersion').textContent = `IronLog v${APP_VERSION}`;
       if (storageProblem) showToast('Some saved data could not be read. A backup copy was kept in this browser.', true);
+      else if (oldPendingMsg) showToast(oldPendingMsg);
 
       // iOS keeps a home-screen app's icon from when it was added and never updates it, and removing
       // the app deletes its data. So installs from before the new icon get a one-time how-to.
       function setupIconNotice() {
-        const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+        const isIOS = isIOSDevice();
         const standalone =
           navigator.standalone === true ||
           (isIOS && typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches);
@@ -3053,9 +3341,17 @@
         };
 
         // Reload into the new version, but never in the middle of a rest (the bell needs this page)
+        // Not while resting, or while something typed in isn't saved anywhere yet (new goal rows, a cardio value)
+        // (re-checked every 8 s, so the update still applies once the dialog closes / the share settles)
+        const busy = () =>
+          Boolean(rest.endsAt) ||
+          goalDrafts.length > 0 ||
+          document.getElementById('cardioValue').value !== '' ||
+          shareInProgress ||
+          !document.getElementById('confirmModal').classList.contains('hidden');
         const applyUpdate = () => {
           if (!updatePending || reloading) return;
-          if (rest.endsAt) {
+          if (busy()) {
             setTimeout(applyUpdate, 8000);
             return;
           }
@@ -3069,8 +3365,8 @@
           saveDraftNow();
           showToast('Updated — reloading');
           setTimeout(() => {
-            if (rest.endsAt) {
-              // a rest was started during the countdown: wait for it to end
+            if (busy()) {
+              // a rest (or typing) started during the countdown: wait
               reloading = false;
               setTimeout(applyUpdate, 8000);
               return;
