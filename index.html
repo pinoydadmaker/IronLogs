@@ -2603,7 +2603,9 @@
       }
 
       // Must run straight from the tap (no await before share()) so iOS allows the Share Sheet
+      let shareInProgress = false; // one Share Sheet at a time (a double tap must not also download)
       function exportBackup() {
+        if (shareInProgress) return;
         const json = JSON.stringify({ unit, workouts, dailyGoals, dailyLogs, cardioLogs, restByExercise: Object.fromEntries(restByExercise), restSettings: { duration: rest.duration, autoStart: rest.autoStart } }, null, 2);
         const filename = `ironlog-workouts-${todayISO()}.json`;
         // iOS home-screen apps can't reliably download files: use the Share Sheet (-> Save to Files)
@@ -2623,13 +2625,16 @@
               downloadBackup(json, filename);
               return;
             }
+            shareInProgress = true;
             Promise.resolve(shared).then(
-              () => showToast('Backup ready: choose Save to Files'),
+              () => showToast('Backup shared. Check it is in the Files app.'),
               (err) => {
-                if (err && err.name === 'AbortError') showToast('Export cancelled');
+                const name = err && err.name;
+                if (name === 'AbortError') showToast('Export cancelled');
+                else if (name === 'InvalidStateError') { /* a share sheet is already open: ignore */ }
                 else downloadBackup(json, filename);
               }
-            );
+            ).finally(() => { shareInProgress = false; });
             return;
           }
         }
