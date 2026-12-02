@@ -89,7 +89,8 @@ async function handleAppNavigation(event) {
   const cached = (await cache.match(INDEX_URL)) || (await caches.match(INDEX_URL));
   if (cached) return cached;
   try {
-    return await network;
+    const res = await network;
+    return res.redirected ? new Response(res.body, res) : res; // same unwrapping as above
   } catch (e) {
     return new Response('Offline', { status: 503, statusText: 'Offline' });
   }

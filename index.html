@@ -206,12 +206,12 @@
         </div>
 
         <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-          <select id="cardioMetric" class="h-10 rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 text-sm font-semibold text-slate-200 focus:border-sky-500 focus:outline-none sm:w-44">
+          <select id="cardioMetric" aria-label="Cardio metric" class="h-10 rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 text-sm font-semibold text-slate-200 focus:border-sky-500 focus:outline-none sm:w-44">
             <option value="distance">Distance (mi)</option>
             <option value="time">Time (min)</option>
           </select>
           <div class="flex flex-1 items-center gap-2">
-            <input id="cardioValue" type="number" min="0" step="0.1" placeholder="Enter value..." class="h-10 w-full min-w-0 flex-1 rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none tabular-nums" />
+            <input id="cardioValue" aria-label="Cardio value" type="number" min="0" step="0.1" placeholder="Enter value..." class="h-10 w-full min-w-0 flex-1 rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 text-sm text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none tabular-nums" />
             <button id="addCardioBtn" type="button" class="h-10 shrink-0 rounded-xl bg-sky-500 px-4 text-sm font-bold text-slate-950 transition hover:bg-sky-400">Log</button>
           </div>
         </div>
@@ -289,10 +289,10 @@
       <div class="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="relative flex-1">
           <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-          <input id="historySearch" type="text" placeholder="Search workouts or exercises..." class="w-full rounded-xl border border-slate-700/80 bg-slate-950 py-2 pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none" />
+          <input id="historySearch" aria-label="Search workouts" type="text" placeholder="Search workouts or exercises..." class="w-full rounded-xl border border-slate-700/80 bg-slate-950 py-2 pl-9 pr-3 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none" />
         </div>
         <div class="flex items-center gap-2">
-          <select id="historyMuscleFilter" class="rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-2 text-sm text-slate-200 focus:border-emerald-500 focus:outline-none">
+          <select id="historyMuscleFilter" aria-label="Filter by muscle group" class="rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-2 text-sm text-slate-200 focus:border-emerald-500 focus:outline-none">
             <option value="All">All Muscles</option>
             <option value="Chest">Chest</option>
             <option value="Back">Back</option>
@@ -376,7 +376,7 @@
             <h3 class="text-sm font-semibold text-white">Exercise Volume &amp; Personal Records</h3>
             <p class="text-xs text-slate-400">Best single-set weight, best set volume, and cumulative tonnage per lift.</p>
           </div>
-          <input id="prSearch" type="text" placeholder="Filter exercise..." class="rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none sm:w-52" />
+          <input id="prSearch" aria-label="Filter exercises" type="text" placeholder="Filter exercise..." class="rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none sm:w-52" />
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-sm">
@@ -1745,13 +1745,13 @@
                         isBw
                           ? `<div class="flex h-[34px] items-center justify-center rounded-lg border border-amber-500/25 bg-amber-500/10 px-2 text-xs font-bold text-amber-300">BW</div>`
                           : `<input type="number" inputmode="decimal" min="0" step="2.5" placeholder="${escapeHtml(lastSetPlaceholder(ex, setIdx, 'weight'))}" value="${escapeHtml(s.weight)}"
-                              data-action="edit-weight"
+                              data-action="edit-weight" aria-label="Set ${setIdx + 1} weight"
                               class="w-full rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-center text-sm font-medium text-white placeholder-slate-600 focus:border-emerald-500 focus:outline-none tabular-nums" />`
                       }
                     </div>
                     <div class="col-span-3 sm:col-span-3">
                       <input type="number" inputmode="numeric" min="0" step="1" placeholder="${escapeHtml(lastSetPlaceholder(ex, setIdx, 'reps'))}" value="${escapeHtml(s.reps)}"
-                        data-action="edit-reps"
+                        data-action="edit-reps" aria-label="Set ${setIdx + 1} reps"
                         class="w-full rounded-lg border border-slate-700/80 bg-slate-900 px-2.5 py-1.5 text-center text-sm font-medium text-white placeholder-slate-600 focus:border-emerald-500 focus:outline-none tabular-nums" />
                     </div>
                     <div class="col-span-3 min-w-0 text-center sm:col-span-3 sm:text-right">
@@ -1784,12 +1784,12 @@
                     <span class="hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-xs font-bold text-slate-300 sm:inline-flex">${exIdx + 1}</span>
                     <div class="flex min-w-0 flex-col gap-2 sm:flex-1">
                       <input type="text" list="exerciseSuggestions" placeholder="Exercise name (e.g., Bench Press or Pull-Ups)" value="${escapeHtml(ex.name)}"
-                        data-ex-id="${safeExId}" data-action="edit-ex-name"
+                        data-ex-id="${safeExId}" data-action="edit-ex-name" aria-label="Exercise ${exIdx + 1} name"
                         class="w-full rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 py-2 text-sm font-semibold text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none sm:flex-1" />
                       ${restRowHtml(ex)}
                     </div>
                     <div class="flex items-center gap-2">
-                      <select data-ex-id="${safeExId}" data-action="edit-ex-muscle"
+                      <select data-ex-id="${safeExId}" data-action="edit-ex-muscle" aria-label="Exercise ${exIdx + 1} muscle group"
                         class="flex-1 rounded-xl border border-slate-700/80 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-200 focus:border-emerald-500 focus:outline-none sm:w-32">
                         ${muscleOptions}
                       </select>
@@ -2673,6 +2673,7 @@
             if (parsed.unit !== undefined) next.unit = sanitizeUnit(parsed.unit, ['lbs', 'kg'], unit);
             if (Array.isArray(parsed.dailyGoals)) next.dailyGoals = sanitizeDailyGoals(parsed.dailyGoals);
             if (parsed.dailyLogs && typeof parsed.dailyLogs === 'object') next.dailyLogs = sanitizeDailyLogs(parsed.dailyLogs);
+            next.goalsReplaced = next.dailyGoals !== dailyGoals || next.dailyLogs !== dailyLogs;
             if (Array.isArray(parsed.cardioLogs)) next.cardioLogs = sanitizeCardioLogs(parsed.cardioLogs, next.unit);
             // rest times (files exported before this existed simply don't have these)
             if (parsed.restByExercise && typeof parsed.restByExercise === 'object' && !Array.isArray(parsed.restByExercise)) next.restByExercise = sanitizeRestByExercise(parsed.restByExercise);
@@ -2695,6 +2696,11 @@
             dailyLogs = next.dailyLogs;
             cardioLogs = next.cardioLogs;
             workouts = nextWorkouts;
+            if (next.goalsReplaced) {
+              // unlogged reps belong to the replaced goals/logs: don't add them onto the imported data
+              goalPending = { date: todayISO(), reps: Object.create(null) };
+              saveGoalPending();
+            }
             if (next.restByExercise) {
               restByExercise = next.restByExercise;
               saveRestByExercise();
@@ -2723,6 +2729,8 @@
             commit
           );
         };
+        // e.g. an iCloud file that isn't downloaded while offline
+        reader.onerror = () => showToast('Could not read file.', true);
         reader.readAsText(file);
         e.target.value = '';
       });
@@ -2906,7 +2914,7 @@
             const pct = Math.min(100, Math.round((total / target) * 100));
             const hit = total >= target;
             const pending = goalPending.reps[goal.id] || 0;
-            const pendingPct = pending ? Math.max(1, Math.min(100 - pct, Math.round((pending / target) * 100))) : 0;
+            const pendingPct = pending && pct < 100 ? Math.max(1, Math.min(100 - pct, Math.round((pending / target) * 100))) : 0; // no sliver next to a full bar
 
             return `
               <div class="rounded-xl border ${hit ? 'border-emerald-500/45 bg-emerald-500/5' : 'border-slate-800 bg-slate-950/75'} p-3.5" data-goal-id="${safeGoalId}">
@@ -2947,7 +2955,7 @@
                   <button type="button" data-goal-action="add-reps" data-goal-id="${safeGoalId}" data-reps="20" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">+20</button>
                   <button type="button" data-goal-action="add-reps" data-goal-id="${safeGoalId}" data-reps="25" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">+25</button>
                   <div class="ml-auto flex items-center gap-1">
-                    <input type="number" min="1" step="1" placeholder="Reps" data-goal-input="${safeGoalId}" class="w-16 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none tabular-nums" />
+                    <input type="number" min="1" step="1" placeholder="Reps" data-goal-input="${safeGoalId}" aria-label="Custom reps for ${escapeHtml(goal.name)}" class="w-16 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none tabular-nums" />
                     <button type="button" data-goal-action="add-custom" data-goal-id="${safeGoalId}" class="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-semibold text-emerald-300 transition hover:bg-slate-700">Add</button>
                   </div>
                 </div>
@@ -2973,10 +2981,10 @@
           .map(
             (d) => `
               <div class="flex flex-col gap-2 sm:flex-row sm:items-center" data-draft-id="${escapeHtml(d.id)}">
-                <input type="text" placeholder="Exercise (e.g., Pull-Ups)" value="${escapeHtml(d.name)}" data-draft-field="name"
+                <input type="text" placeholder="Exercise (e.g., Pull-Ups)" value="${escapeHtml(d.name)}" data-draft-field="name" aria-label="New goal exercise"
                   class="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none" />
                 <div class="flex items-center gap-2">
-                  <input type="number" min="1" step="1" placeholder="Target (100)" value="${escapeHtml(d.target)}" data-draft-field="target"
+                  <input type="number" min="1" step="1" placeholder="Target (100)" value="${escapeHtml(d.target)}" data-draft-field="target" aria-label="New goal daily target"
                     class="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none sm:w-32" />
                   <button type="button" data-draft-action="save" class="rounded-lg bg-emerald-500/20 px-2.5 py-1.5 text-xs font-bold text-emerald-300 transition hover:bg-emerald-500/30">Save</button>
                   <button type="button" data-draft-action="remove" title="Remove row" aria-label="Remove this goal row" class="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-400">
@@ -3334,7 +3342,13 @@
 
         // Reload into the new version, but never in the middle of a rest (the bell needs this page)
         // Not while resting, or while something typed in isn't saved anywhere yet (new goal rows, a cardio value)
-        const busy = () => Boolean(rest.endsAt) || goalDrafts.length > 0 || document.getElementById('cardioValue').value !== '';
+        // (re-checked every 8 s, so the update still applies once the dialog closes / the share settles)
+        const busy = () =>
+          Boolean(rest.endsAt) ||
+          goalDrafts.length > 0 ||
+          document.getElementById('cardioValue').value !== '' ||
+          shareInProgress ||
+          !document.getElementById('confirmModal').classList.contains('hidden');
         const applyUpdate = () => {
           if (!updatePending || reloading) return;
           if (busy()) {
