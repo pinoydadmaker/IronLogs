@@ -2626,6 +2626,8 @@
               return;
             }
             shareInProgress = true;
+            // safety net: if the share promise never settles, don't leave Export dead for the session
+            const unstick = setTimeout(() => { shareInProgress = false; }, 60000);
             Promise.resolve(shared).then(
               () => showToast('Backup shared. Check it is in the Files app.'),
               (err) => {
@@ -2634,7 +2636,7 @@
                 else if (name === 'InvalidStateError') { /* a share sheet is already open: ignore */ }
                 else downloadBackup(json, filename);
               }
-            ).finally(() => { shareInProgress = false; });
+            ).finally(() => { clearTimeout(unstick); shareInProgress = false; });
             return;
           }
         }
