@@ -66,7 +66,7 @@
   <!-- Built from src/input.css with Tailwind (see README: "Changing styles").
        APP VERSION: the ?v= number below is the app version. When releasing a change, bump it
        together with VERSION in sw.js (same number). -->
-  <link id="appStyles" rel="stylesheet" href="styles.css?v=11" />
+  <link id="appStyles" rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
   <!-- Top Bar -->
@@ -1338,10 +1338,13 @@
 
       // iOS audio session (WebKit Audio Session API, Safari/iOS 17+; feature-detected, no-op elsewhere).
       // 'ambient' mixes with other apps (YouTube keeps playing, priming our audio on a set tick doesn't
-      // pause it) but obeys the silent switch. For the bell we switch to 'playback', which rings even in
-      // silent mode but interrupts other non-mixable audio, then go back to 'ambient'.
-      // NOTE: this can't be tested on a real iPhone here; whether YouTube resumes by itself after our
-      // 'playback' sound is up to iOS.
+      // pause it) but obeys the silent switch. For the bell we switch to 'transient-solo' (the type meant
+      // for short exclusive sounds such as navigation prompts): other audio pauses for the bell and is
+      // meant to resume afterwards. Then we go back to 'ambient'. (Owner tested 'playback': it rang on
+      // silent but left YouTube paused.)
+      // NOTE: can't be tested on a real iPhone here; whether other audio resumes, and whether
+      // 'transient-solo' rings with the silent switch on, is up to iOS.
+      const BELL_SESSION_TYPE = 'transient-solo';
       function setAudioSessionType(type) {
         try {
           if ('audioSession' in navigator && navigator.audioSession && navigator.audioSession.type !== type) {
@@ -1358,7 +1361,7 @@
 
       function cancelPendingBell() {
         bellToken++;
-        backToAmbient(0); // never leave the session on 'playback' (it would pause other apps' audio on the next tap)
+        backToAmbient(0); // never leave the session on the bell type (it would pause other apps' audio on the next tap)
       }
 
       function backToAmbient(delayMs) {
@@ -1372,7 +1375,7 @@
         const ctx = rest.audioCtx;
         const token = ++bellToken;
         const deadline = Date.now() + BELL_WINDOW_MS;
-        setAudioSessionType('playback');
+        setAudioSessionType(BELL_SESSION_TYPE);
         const tryPlay = () => {
           if (token !== bellToken || Date.now() > deadline || !ctx || ctx.state !== 'running') return;
           bellToken++; // used up: nothing else may play this bell
