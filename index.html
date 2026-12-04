@@ -1263,11 +1263,11 @@
           const Ctx = window.AudioContext || window.webkitAudioContext;
           if (!Ctx) return;
           if (!rest.audioCtx) rest.audioCtx = new Ctx();
-          // iOS can also report 'interrupted'
-          if (rest.audioCtx.state !== 'running') {
-            const resumed = rest.audioCtx.resume();
-            if (resumed && resumed.catch) resumed.catch(() => {});
-          }
+          // Always resume on a tap, even when it reports 'running': a suspend() started after the last
+          // bell may still be in flight, and audio commands run in order, so this keeps the audio on for
+          // the coming rest. (iOS can also report 'interrupted'.)
+          const resumed = rest.audioCtx.resume();
+          if (resumed && resumed.catch) resumed.catch(() => {});
         } catch (e) {
           // sound is optional
         }
@@ -1373,7 +1373,15 @@
           const ctx = rest.audioCtx;
           if (release && ctx && ctx.state === 'running' && !rest.endsAt && typeof ctx.suspend === 'function') {
             let done = false;
-            const finish = () => { if (!done) { done = true; setAudioSessionType('ambient'); } };
+            const finish = () => {
+              if (done) return;
+              done = true;
+              setAudioSessionType('ambient');
+              // a rest started while the suspend was in flight: make sure its bell can play
+              if (rest.endsAt && ctx.state !== 'running') {
+                try { const r = ctx.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ }
+              }
+            };
             try {
               const p = ctx.suspend();
               if (p && typeof p.then === 'function') p.then(finish, finish);
