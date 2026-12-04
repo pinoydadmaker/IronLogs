@@ -1338,13 +1338,14 @@
 
       // iOS audio session (WebKit Audio Session API, Safari/iOS 17+; feature-detected, no-op elsewhere).
       // 'ambient' mixes with other apps (YouTube keeps playing, priming our audio on a set tick doesn't
-      // pause it) but obeys the silent switch. For the bell we switch to 'transient-solo' (the type meant
-      // for short exclusive sounds such as navigation prompts): other audio pauses for the bell and is
-      // meant to resume afterwards. Then we go back to 'ambient'. (Owner tested 'playback': it rang on
-      // silent but left YouTube paused.)
-      // NOTE: can't be tested on a real iPhone here; whether other audio resumes, and whether
-      // 'transient-solo' rings with the silent switch on, is up to iOS.
-      const BELL_SESSION_TYPE = 'transient-solo';
+      // pause it) but obeys the silent switch. For the bell we switch to 'playback', which rings even in
+      // silent mode (owner-tested on iPhone) but pauses other audio. Right after the bell we suspend our
+      // AudioContext (releasing iOS's audio session, which is what lets the paused app, e.g. YouTube, be
+      // told it may resume) and go back to 'ambient'. The next set tick / Start tap resumes the context
+      // (a user gesture, so iOS allows it) before the next bell is needed.
+      // NOTE: can't be tested on a real iPhone here; whether the other app actually resumes is up to iOS
+      // and that app.
+      const BELL_SESSION_TYPE = 'playback';
       function setAudioSessionType(type) {
         try {
           if ('audioSession' in navigator && navigator.audioSession && navigator.audioSession.type !== type) {
@@ -1364,9 +1365,27 @@
         backToAmbient(0); // never leave the session on the bell type (it would pause other apps' audio on the next tap)
       }
 
-      function backToAmbient(delayMs) {
+      // release=true (only after a bell actually rang): suspend the audio so iOS can let other apps resume.
+      // Skipped while a new rest is running, so the next bell never depends on a resume without a tap.
+      function backToAmbient(delayMs, release = false) {
         clearTimeout(ambientTimer);
-        ambientTimer = setTimeout(() => setAudioSessionType('ambient'), Math.max(0, delayMs));
+        ambientTimer = setTimeout(() => {
+          const ctx = rest.audioCtx;
+          if (release && ctx && ctx.state === 'running' && !rest.endsAt && typeof ctx.suspend === 'function') {
+            let done = false;
+            const finish = () => { if (!done) { done = true; setAudioSessionType('ambient'); } };
+            try {
+              const p = ctx.suspend();
+              if (p && typeof p.then === 'function') p.then(finish, finish);
+              else finish();
+            } catch (e) {
+              finish();
+            }
+            setTimeout(finish, 1000); // never wait forever on suspend()
+            return;
+          }
+          setAudioSessionType('ambient');
+        }, Math.max(0, delayMs));
       }
 
       // Rings the bell now, or within BELL_WINDOW_MS once the audio can start; never later. (On iOS a
@@ -1381,7 +1400,7 @@
           bellToken++; // used up: nothing else may play this bell
           try {
             const end = playBoxingBell(ctx);
-            backToAmbient((end - ctx.currentTime) * 1000 + 1000);
+            backToAmbient((end - ctx.currentTime) * 1000 + 1000, true);
           } catch (e) {
             backToAmbient(0);
           }
