@@ -1358,6 +1358,7 @@
 
       function cancelPendingBell() {
         bellToken++;
+        backToAmbient(0); // never leave the session on 'playback' (it would pause other apps' audio on the next tap)
       }
 
       function backToAmbient(delayMs) {
@@ -1409,7 +1410,10 @@
           // ended long ago while the app was in the background: no late bell, but show that it ended
           stopRest();
           const mins = Math.max(1, Math.round(-remaining / 60));
-          showRestAlert(`Rest ended ${mins} min ago`);
+          if (mins > 30) return; // a rest that ended long ago isn't worth a red alert
+          const msg = `Rest ended ${mins} min ago`;
+          showRestAlert(msg);
+          showToast(msg); // the toast is the screen-reader announcement
           return;
         }
         if (remaining <= 0) {
@@ -3447,6 +3451,7 @@
           goalDrafts.length > 0 ||
           document.getElementById('cardioValue').value !== '' ||
           shareInProgress ||
+          !document.getElementById('restAlert').classList.contains('hidden') ||
           !document.getElementById('confirmModal').classList.contains('hidden');
         const applyUpdate = () => {
           if (!updatePending || reloading) return;
