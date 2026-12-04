@@ -3454,7 +3454,6 @@
           goalDrafts.length > 0 ||
           document.getElementById('cardioValue').value !== '' ||
           shareInProgress ||
-          !document.getElementById('restAlert').classList.contains('hidden') ||
           !document.getElementById('confirmModal').classList.contains('hidden');
         const applyUpdate = () => {
           if (!updatePending || reloading) return;
