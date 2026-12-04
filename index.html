@@ -53,11 +53,20 @@
       text-align: left;
       margin: 0;
     }
+    /* "Rest over" alert pulse (off for people who prefer reduced motion) */
+    @keyframes restAlertPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.6); }
+      50% { box-shadow: 0 0 0 12px rgba(244, 63, 94, 0); }
+    }
+    .rest-alert-pulse { animation: restAlertPulse 1.2s ease-in-out infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      .rest-alert-pulse { animation: none; }
+    }
   </style>
   <!-- Built from src/input.css with Tailwind (see README: "Changing styles").
        APP VERSION: the ?v= number below is the app version. When releasing a change, bump it
        together with VERSION in sw.js (same number). -->
-  <link id="appStyles" rel="stylesheet" href="styles.css?v=10" />
+  <link id="appStyles" rel="stylesheet" href="styles.css?v=11" />
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
   <!-- Top Bar -->
@@ -455,6 +464,17 @@
     </div>
   </div>
 
+  <!-- "Rest over" alert: replaces the rest bar when a rest ends (iPhones can't vibrate, and may be muted) -->
+  <div id="restAlert" class="fixed inset-x-0 bottom-0 z-40 hidden px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <button id="restAlertBtn" type="button" aria-label="Rest over. Tap to dismiss." class="rest-alert-pulse mx-auto flex w-full max-w-md items-center gap-3 rounded-2xl border border-rose-300/60 bg-rose-600 px-4 py-3 text-left text-white shadow-2xl shadow-black/50">
+      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-timer h-6 w-6 shrink-0" aria-hidden="true"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>
+      <span class="min-w-0 flex-1">
+        <span class="block text-xl font-extrabold uppercase leading-tight tracking-wider">Rest over</span>
+        <span id="restAlertSub" class="block text-xs font-semibold text-rose-100">Tap to dismiss</span>
+      </span>
+    </button>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" role="status" aria-live="polite" aria-atomic="true" class="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 translate-y-4 rounded-xl border border-emerald-500/40 bg-slate-900/95 px-4 py-2.5 text-sm font-medium text-emerald-300 opacity-0 shadow-xl backdrop-blur-md transition-all duration-200"></div>
 
@@ -799,7 +819,7 @@
       }
 
       function restBarVisible() {
-        return !document.getElementById('restBar').classList.contains('hidden');
+        return !document.getElementById('restBar').classList.contains('hidden') || !document.getElementById('restAlert').classList.contains('hidden');
       }
 
       // Keep the toast above the rest timer bar when it appears/disappears
@@ -1316,35 +1336,84 @@
         return start + 0.66 + 5.7;
       }
 
+      // iOS audio session (WebKit Audio Session API, Safari/iOS 17+; feature-detected, no-op elsewhere).
+      // 'ambient' mixes with other apps (YouTube keeps playing, priming our audio on a set tick doesn't
+      // pause it) but obeys the silent switch. For the bell we switch to 'playback', which rings even in
+      // silent mode but interrupts other non-mixable audio, then go back to 'ambient'.
+      // NOTE: this can't be tested on a real iPhone here; whether YouTube resumes by itself after our
+      // 'playback' sound is up to iOS.
+      function setAudioSessionType(type) {
+        try {
+          if ('audioSession' in navigator && navigator.audioSession && navigator.audioSession.type !== type) {
+            navigator.audioSession.type = type;
+          }
+        } catch (e) {
+          // unsupported / refused: behave as before
+        }
+      }
+
+      const BELL_WINDOW_MS = 1500; // the bell may only start this soon after the rest ends
+      let bellToken = 0; // bumped to cancel a bell that is still waiting for the audio to start
+      let ambientTimer = null;
+
+      function cancelPendingBell() {
+        bellToken++;
+        backToAmbient(0); // never leave the session on 'playback' (it would pause other apps' audio on the next tap)
+      }
+
+      function backToAmbient(delayMs) {
+        clearTimeout(ambientTimer);
+        ambientTimer = setTimeout(() => setAudioSessionType('ambient'), Math.max(0, delayMs));
+      }
+
+      // Rings the bell now, or within BELL_WINDOW_MS once the audio can start; never later. (On iOS a
+      // resume() can stay pending until the next tap, which used to play an old bell when the next rest began.)
       function playRestOverSound() {
         const ctx = rest.audioCtx;
-        if (!ctx) return;
-        const play = () => {
+        const token = ++bellToken;
+        const deadline = Date.now() + BELL_WINDOW_MS;
+        setAudioSessionType('playback');
+        const tryPlay = () => {
+          if (token !== bellToken || Date.now() > deadline || !ctx || ctx.state !== 'running') return;
+          bellToken++; // used up: nothing else may play this bell
           try {
-            playBoxingBell(ctx);
+            const end = playBoxingBell(ctx);
+            backToAmbient((end - ctx.currentTime) * 1000 + 1000);
           } catch (e) {
-            // sound is optional
+            backToAmbient(0);
           }
         };
-        // iOS suspends the audio context while the app is in the background. Only play once it is
-        // really running again; otherwise skip the sound (the vibration still happens), so a queued
-        // bell can't go off later at a random moment.
-        if (ctx.state !== 'running') {
-          Promise.resolve()
-            .then(() => ctx.resume())
-            .catch(() => {})
-            .then(() => {
-              if (ctx.state === 'running') play();
-            });
-        } else {
-          play();
+        if (ctx && ctx.state === 'running') {
+          tryPlay();
+          return;
         }
+        if (ctx) {
+          try {
+            const resumed = ctx.resume();
+            if (resumed && typeof resumed.then === 'function') resumed.then(tryPlay, () => {});
+          } catch (e) {
+            // ignore
+          }
+        }
+        // give up after the window (silent, with the visual alert still showing)
+        setTimeout(() => {
+          if (token === bellToken) {
+            bellToken++;
+            backToAmbient(0);
+          }
+        }, BELL_WINDOW_MS + 50);
       }
 
       function updateRestBar() {
         const remaining = (rest.endsAt - Date.now()) / 1000;
         if (remaining < -60) {
-          stopRest(); // ended long ago while the app was frozen: clear quietly, like on launch
+          // ended long ago while the app was in the background: no late bell, but show that it ended
+          stopRest();
+          const mins = Math.max(1, Math.round(-remaining / 60));
+          if (mins > 30) return; // a rest that ended long ago isn't worth a red alert
+          const msg = `Rest ended ${mins} min ago`;
+          showRestAlert(msg);
+          showToast(msg); // the toast is the screen-reader announcement
           return;
         }
         if (remaining <= 0) {
@@ -1413,6 +1482,8 @@
       }
 
       function startRest(seconds = rest.duration, exId = '') {
+        cancelPendingBell(); // an old bell must never play when a new rest begins
+        hideRestAlert();
         primeAudio();
         rest.total = seconds;
         rest.exId = exId;
@@ -1446,8 +1517,30 @@
       function finishRest() {
         stopRest();
         playRestOverSound();
+        // Android only: iPhones (WebKit) have no Vibration API
         if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 300]);
-        showToast('Rest over — time for your next set 💪');
+        showRestAlert('Tap to dismiss');
+        showToast('Rest over — time for your next set 💪'); // the toast is the screen-reader announcement
+      }
+
+      // Red "REST OVER" bar in place of the rest timer; tap to dismiss, gone after 30 s or when a new rest starts
+      let restAlertTimer = null;
+      function showRestAlert(subText) {
+        document.getElementById('restAlertSub').textContent = subText;
+        document.getElementById('restAlertBtn').setAttribute('aria-label', `Rest over. ${subText}.`);
+        document.getElementById('restAlert').classList.remove('hidden');
+        positionToast();
+        clearTimeout(restAlertTimer);
+        restAlertTimer = setTimeout(hideRestAlert, 30000);
+      }
+
+      function hideRestAlert() {
+        clearTimeout(restAlertTimer);
+        restAlertTimer = null;
+        const el = document.getElementById('restAlert');
+        if (el.classList.contains('hidden')) return;
+        el.classList.add('hidden');
+        positionToast();
       }
 
       // Unit UI
@@ -3235,6 +3328,7 @@
       document.getElementById('restMinusBtn').addEventListener('click', () => adjustRest(-15));
       document.getElementById('restPlusBtn').addEventListener('click', () => adjustRest(15));
       document.getElementById('restStopBtn').addEventListener('click', stopRest);
+      document.getElementById('restAlertBtn').addEventListener('click', hideRestAlert);
       // Timers are throttled in background tabs; catch up as soon as the app is visible again
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden && rest.endsAt) updateRestBar();
@@ -3278,6 +3372,7 @@
       prunePendingGoals();
       const oldPendingMsg = flushOldPending(true); // shown below, after the other startup messages
       loadRestSettings();
+      setAudioSessionType('ambient'); // mix with other apps' audio by default (iOS 17+)
       loadRestByExercise();
       renderRestSettings();
       restoreRunningRest();
@@ -3356,6 +3451,7 @@
           goalDrafts.length > 0 ||
           document.getElementById('cardioValue').value !== '' ||
           shareInProgress ||
+          !document.getElementById('restAlert').classList.contains('hidden') ||
           !document.getElementById('confirmModal').classList.contains('hidden');
         const applyUpdate = () => {
           if (!updatePending || reloading) return;
