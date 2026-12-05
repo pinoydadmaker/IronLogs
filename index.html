@@ -66,7 +66,7 @@
   <!-- Built from src/input.css with Tailwind (see README: "Changing styles").
        APP VERSION: the ?v= number below is the app version. When releasing a change, bump it
        together with VERSION in sw.js (same number). -->
-  <link id="appStyles" rel="stylesheet" href="styles.css?v=11" />
+  <link id="appStyles" rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
   <!-- Top Bar -->
@@ -457,8 +457,8 @@
           <p id="restLabel" class="text-[11px] font-semibold uppercase tracking-wider text-violet-300/90">Resting</p>
           <p id="restTime" class="text-2xl font-extrabold leading-tight text-white tabular-nums">1:30</p>
         </div>
-        <button id="restMinusBtn" type="button" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700 tabular-nums" title="Remove 15 seconds">−15</button>
-        <button id="restPlusBtn" type="button" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700 tabular-nums" title="Add 15 seconds">+15</button>
+        <button id="restMinusBtn" type="button" aria-label="Remove 15 seconds" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700 tabular-nums" title="Remove 15 seconds">−15</button>
+        <button id="restPlusBtn" type="button" aria-label="Add 15 seconds" class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700 tabular-nums" title="Add 15 seconds">+15</button>
         <button id="restStopBtn" type="button" class="rounded-lg bg-violet-500 px-3 py-2 text-xs font-bold text-slate-950 transition hover:bg-violet-400">Skip</button>
       </div>
     </div>
@@ -629,6 +629,8 @@
       }
 
       function sanitizeNumber(val, { min = 0, max = 1e9, integer = false, fallback = 0 } = {}) {
+        // Number('') / Number(null) / Number(false) are 0: treat empty values as missing, not as 0
+        if (val === null || val === undefined || typeof val === 'boolean' || (typeof val === 'string' && val.trim() === '')) return fallback;
         const num = typeof val === 'number' ? val : Number(val);
         if (!Number.isFinite(num)) return fallback;
         const clamped = Math.min(max, Math.max(min, num));
@@ -1263,11 +1265,11 @@
           const Ctx = window.AudioContext || window.webkitAudioContext;
           if (!Ctx) return;
           if (!rest.audioCtx) rest.audioCtx = new Ctx();
-          // iOS can also report 'interrupted'
-          if (rest.audioCtx.state !== 'running') {
-            const resumed = rest.audioCtx.resume();
-            if (resumed && resumed.catch) resumed.catch(() => {});
-          }
+          // Always resume on a tap, even when it reports 'running': a suspend() started after the last
+          // bell may still be in flight, and audio commands run in order, so this keeps the audio on for
+          // the coming rest. (iOS can also report 'interrupted'.)
+          const resumed = rest.audioCtx.resume();
+          if (resumed && resumed.catch) resumed.catch(() => {});
         } catch (e) {
           // sound is optional
         }
@@ -1339,9 +1341,13 @@
       // iOS audio session (WebKit Audio Session API, Safari/iOS 17+; feature-detected, no-op elsewhere).
       // 'ambient' mixes with other apps (YouTube keeps playing, priming our audio on a set tick doesn't
       // pause it) but obeys the silent switch. For the bell we switch to 'playback', which rings even in
-      // silent mode but interrupts other non-mixable audio, then go back to 'ambient'.
-      // NOTE: this can't be tested on a real iPhone here; whether YouTube resumes by itself after our
-      // 'playback' sound is up to iOS.
+      // silent mode (owner-tested on iPhone) but pauses other audio. Right after the bell we suspend our
+      // AudioContext (releasing iOS's audio session, which is what lets the paused app, e.g. YouTube, be
+      // told it may resume) and go back to 'ambient'. The next set tick / Start tap resumes the context
+      // (a user gesture, so iOS allows it) before the next bell is needed.
+      // NOTE: can't be tested on a real iPhone here; whether the other app actually resumes is up to iOS
+      // and that app.
+      const BELL_SESSION_TYPE = 'playback';
       function setAudioSessionType(type) {
         try {
           if ('audioSession' in navigator && navigator.audioSession && navigator.audioSession.type !== type) {
@@ -1354,51 +1360,87 @@
 
       const BELL_WINDOW_MS = 1500; // the bell may only start this soon after the rest ends
       let bellToken = 0; // bumped to cancel a bell that is still waiting for the audio to start
+      let bellPending = false; // true while a bell waits for the audio (not yet ringing)
       let ambientTimer = null;
 
       function cancelPendingBell() {
         bellToken++;
-        backToAmbient(0); // never leave the session on 'playback' (it would pause other apps' audio on the next tap)
+        bellPending = false;
+        backToAmbient(0); // never leave the session on the bell type (it would pause other apps' audio on the next tap)
       }
 
-      function backToAmbient(delayMs) {
+      // release=true (only after a bell actually rang): suspend the audio so iOS can let other apps resume.
+      // Skipped while a new rest is running, so the next bell never depends on a resume without a tap.
+      function backToAmbient(delayMs, release = false) {
         clearTimeout(ambientTimer);
-        ambientTimer = setTimeout(() => setAudioSessionType('ambient'), Math.max(0, delayMs));
+        if (delayMs <= 0 && !release) {
+          // right away (not on a timer), so a tap that follows (e.g. startRest -> primeAudio) resumes under 'ambient'
+          ambientTimer = null;
+          setAudioSessionType('ambient');
+          return;
+        }
+        ambientTimer = setTimeout(() => {
+          const ctx = rest.audioCtx;
+          if (release && ctx && ctx.state === 'running' && !rest.endsAt && typeof ctx.suspend === 'function') {
+            let done = false;
+            const finish = () => {
+              if (done) return;
+              done = true;
+              setAudioSessionType('ambient');
+              // a rest started while the suspend was in flight: make sure its bell can play
+              if (rest.endsAt && ctx.state !== 'running') {
+                try { const r = ctx.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ }
+              }
+            };
+            try {
+              const p = ctx.suspend();
+              if (p && typeof p.then === 'function') p.then(finish, finish);
+              else finish();
+            } catch (e) {
+              finish();
+            }
+            setTimeout(finish, 1000); // never wait forever on suspend()
+            return;
+          }
+          setAudioSessionType('ambient');
+        }, Math.max(0, delayMs));
       }
 
       // Rings the bell now, or within BELL_WINDOW_MS once the audio can start; never later. (On iOS a
       // resume() can stay pending until the next tap, which used to play an old bell when the next rest began.)
       function playRestOverSound() {
         const ctx = rest.audioCtx;
+        if (!ctx) return; // audio never unlocked (e.g. a restored rest with no tap yet): leave the session alone
         const token = ++bellToken;
         const deadline = Date.now() + BELL_WINDOW_MS;
-        setAudioSessionType('playback');
+        bellPending = true;
+        setAudioSessionType(BELL_SESSION_TYPE);
         const tryPlay = () => {
-          if (token !== bellToken || Date.now() > deadline || !ctx || ctx.state !== 'running') return;
+          if (token !== bellToken || Date.now() > deadline || ctx.state !== 'running') return;
           bellToken++; // used up: nothing else may play this bell
+          bellPending = false;
           try {
             const end = playBoxingBell(ctx);
-            backToAmbient((end - ctx.currentTime) * 1000 + 1000);
+            backToAmbient((end - ctx.currentTime) * 1000 + 1000, true);
           } catch (e) {
             backToAmbient(0);
           }
         };
-        if (ctx && ctx.state === 'running') {
+        if (ctx.state === 'running') {
           tryPlay();
           return;
         }
-        if (ctx) {
-          try {
-            const resumed = ctx.resume();
-            if (resumed && typeof resumed.then === 'function') resumed.then(tryPlay, () => {});
-          } catch (e) {
-            // ignore
-          }
+        try {
+          const resumed = ctx.resume();
+          if (resumed && typeof resumed.then === 'function') resumed.then(tryPlay, () => {});
+        } catch (e) {
+          // ignore
         }
         // give up after the window (silent, with the visual alert still showing)
         setTimeout(() => {
           if (token === bellToken) {
             bellToken++;
+            bellPending = false;
             backToAmbient(0);
           }
         }, BELL_WINDOW_MS + 50);
@@ -1457,18 +1499,25 @@
       }
 
       // Keeps trying on taps until the audio context is running (iOS may need more than one)
+      let stopUnlockListeners = null; // removes the listeners below (also when the rest stops without a tap)
       function unlockAudioOnNextTap() {
+        if (stopUnlockListeners) stopUnlockListeners();
         const events = ['pointerdown', 'touchend', 'click'];
+        const teardown = () => {
+          events.forEach((t) => document.removeEventListener(t, handler, true));
+          if (stopUnlockListeners === teardown) stopUnlockListeners = null;
+        };
         const handler = () => {
           primeAudio();
           const ctx = rest.audioCtx;
           const done = () => {
-            if (ctx && ctx.state === 'running') events.forEach((t) => document.removeEventListener(t, handler, true));
+            if (ctx && ctx.state === 'running') teardown();
           };
           done();
           if (ctx && ctx.state !== 'running') setTimeout(done, 300);
         };
         events.forEach((t) => document.addEventListener(t, handler, true));
+        stopUnlockListeners = teardown;
       }
 
       function showRestBar(endsAt) {
@@ -1504,6 +1553,7 @@
       }
 
       function stopRest() {
+        if (stopUnlockListeners) stopUnlockListeners(); // no stray "unlock audio" listeners after the rest
         clearInterval(rest.tick);
         rest.tick = null;
         rest.endsAt = 0;
@@ -1518,7 +1568,8 @@
         stopRest();
         playRestOverSound();
         // Android only: iPhones (WebKit) have no Vibration API
-        if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 300]);
+        // (and only after a tap: browsers block vibrate() before any user interaction and log an error)
+        if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([200, 100, 200, 100, 300]);
         showRestAlert('Tap to dismiss');
         showToast('Rest over — time for your next set 💪'); // the toast is the screen-reader announcement
       }
@@ -1535,6 +1586,10 @@
       }
 
       function hideRestAlert() {
+        // dismissing during the bell window cancels a bell that hasn't started yet (the tap could otherwise
+        // let a pending resume() go through and ring right after the dismiss); a ringing bell and its
+        // release timer are left alone
+        if (bellPending) cancelPendingBell();
         clearTimeout(restAlertTimer);
         restAlertTimer = null;
         const el = document.getElementById('restAlert');
@@ -2105,7 +2160,7 @@
                       <p class="text-xs text-slate-400 tabular-nums">${formatNumber(w.totalSets)} sets · ${formatNumber(w.totalReps)} reps</p>
                     </div>
                     <div class="flex items-center gap-1.5">
-                      <button type="button" data-action="repeat-workout" data-id="${safeWorkoutId}" title="Repeat in Log tab"
+                      <button type="button" data-action="repeat-workout" data-id="${safeWorkoutId}" title="Repeat in Log tab" aria-label="Repeat workout ${escapeHtml(w.title)}"
                         class="rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">
                         Repeat
                       </button>
@@ -2773,7 +2828,7 @@
           if (isFullExport) {
             if (parsed.unit !== undefined) next.unit = sanitizeUnit(parsed.unit, ['lbs', 'kg'], unit);
             if (Array.isArray(parsed.dailyGoals)) next.dailyGoals = sanitizeDailyGoals(parsed.dailyGoals);
-            if (parsed.dailyLogs && typeof parsed.dailyLogs === 'object') next.dailyLogs = sanitizeDailyLogs(parsed.dailyLogs);
+            if (parsed.dailyLogs && typeof parsed.dailyLogs === 'object' && !Array.isArray(parsed.dailyLogs)) next.dailyLogs = sanitizeDailyLogs(parsed.dailyLogs);
             next.goalsReplaced = next.dailyGoals !== dailyGoals || next.dailyLogs !== dailyLogs;
             if (Array.isArray(parsed.cardioLogs)) next.cardioLogs = sanitizeCardioLogs(parsed.cardioLogs, next.unit);
             // rest times (files exported before this existed simply don't have these)
@@ -3052,12 +3107,12 @@
                 </div>
 
                 <div class="mt-3 flex flex-wrap items-center gap-1.5">
-                  <button type="button" data-goal-action="add-reps" data-goal-id="${safeGoalId}" data-reps="10" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">+10</button>
-                  <button type="button" data-goal-action="add-reps" data-goal-id="${safeGoalId}" data-reps="20" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">+20</button>
-                  <button type="button" data-goal-action="add-reps" data-goal-id="${safeGoalId}" data-reps="25" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">+25</button>
+                  <button type="button" data-goal-action="add-reps" data-goal-id="${safeGoalId}" data-reps="10" aria-label="Add 10 reps to ${escapeHtml(goal.name)}" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">+10</button>
+                  <button type="button" data-goal-action="add-reps" data-goal-id="${safeGoalId}" data-reps="20" aria-label="Add 20 reps to ${escapeHtml(goal.name)}" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">+20</button>
+                  <button type="button" data-goal-action="add-reps" data-goal-id="${safeGoalId}" data-reps="25" aria-label="Add 25 reps to ${escapeHtml(goal.name)}" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300">+25</button>
                   <div class="ml-auto flex items-center gap-1">
                     <input type="number" min="1" step="1" placeholder="Reps" data-goal-input="${safeGoalId}" aria-label="Custom reps for ${escapeHtml(goal.name)}" class="w-16 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none tabular-nums" />
-                    <button type="button" data-goal-action="add-custom" data-goal-id="${safeGoalId}" class="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-semibold text-emerald-300 transition hover:bg-slate-700">Add</button>
+                    <button type="button" data-goal-action="add-custom" data-goal-id="${safeGoalId}" aria-label="Add custom reps to ${escapeHtml(goal.name)}" class="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-semibold text-emerald-300 transition hover:bg-slate-700">Add</button>
                   </div>
                 </div>
               </div>
@@ -3451,7 +3506,6 @@
           goalDrafts.length > 0 ||
           document.getElementById('cardioValue').value !== '' ||
           shareInProgress ||
-          !document.getElementById('restAlert').classList.contains('hidden') ||
           !document.getElementById('confirmModal').classList.contains('hidden');
         const applyUpdate = () => {
           if (!updatePending || reloading) return;
