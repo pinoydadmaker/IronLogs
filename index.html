@@ -258,21 +258,34 @@
           <input id="workoutNotes" type="text" placeholder="How did energy, tempo, or recovery feel?" class="h-10 w-full min-w-0 rounded-xl border border-slate-700/80 bg-slate-950 px-3.5 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500" />
         </div>
 
-        <!-- Rest timer: auto-start setting (each exercise card has its own rest time + Start) -->
-        <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-3">
-          <div class="flex items-center gap-1.5 text-xs font-medium text-slate-400">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-timer h-3.5 w-3.5 text-violet-400" aria-hidden="true"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>
-            <span>Rest timer</span>
+        <!-- Rest timer settings (each exercise card has its own rest time + Start) -->
+        <div id="restSettingsRow" class="mt-3 border-t border-slate-800/80 pt-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1.5 text-xs font-medium text-slate-400">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-timer h-3.5 w-3.5 text-violet-400" aria-hidden="true"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>
+              <span>Rest timer</span>
+            </div>
+            <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-400">
+              <input id="restAutoStart" type="checkbox" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
+              <span>Auto-start when a set is checked</span>
+            </label>
           </div>
-          <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-400">
-            <input id="restAutoStart" type="checkbox" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
-            <span>Auto-start when a set is checked</span>
-          </label>
-          <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-400">
-            <input id="restDuckMusic" type="checkbox" aria-describedby="restDuckMusicHelp" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
-            <span>Lower music instead of pausing</span>
-          </label>
-          <p id="restDuckMusicHelp" class="w-full text-[11px] leading-snug text-slate-400">Bell plays over YouTube/music at lowered volume, then restores it (may be muted when your phone is on silent).</p>
+          <div class="mt-2 grid gap-2 sm:grid-cols-2">
+            <div>
+              <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-400">
+                <input id="restDuckMusic" type="checkbox" aria-describedby="restDuckMusicHelp" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
+                <span>Lower music instead of pausing</span>
+              </label>
+              <p id="restDuckMusicHelp" class="mt-0.5 pl-5 text-[11px] leading-snug text-slate-400">Bell plays over YouTube/music at lowered volume, then restores it (may be muted when your phone is on silent).</p>
+            </div>
+            <div>
+              <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-400">
+                <input id="restKeepAwake" type="checkbox" aria-describedby="restKeepAwakeHelp" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
+                <span>Keep screen on during rests</span>
+              </label>
+              <p id="restKeepAwakeHelp" class="mt-0.5 pl-5 text-[11px] leading-snug text-slate-400">Stops your phone auto-locking while a rest counts down (pressing the lock button still locks it).</p>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1134,7 +1147,8 @@
       // duration = default for exercises with no remembered time (the last preset picked anywhere)
       // exId = the exercise card whose rest is running (if any)
       // duckMusic ("Lower music instead of pausing"): ring the bell on top of other audio, which iOS may lower
-      const rest = { duration: 90, autoStart: true, duckMusic: false, endsAt: 0, total: 0, exId: '', tick: null, audioCtx: null, baseTitle: document.title };
+      // keepAwake ("Keep screen on during rests"): hold a screen wake lock while a rest counts down / REST OVER shows
+      const rest = { duration: 90, autoStart: true, duckMusic: false, keepAwake: true, endsAt: 0, total: 0, exId: '', tick: null, audioCtx: null, baseTitle: document.title };
 
       const sanitizeRestSeconds = (val, fallback) => sanitizeNumber(val, { min: 15, max: 900, integer: true, fallback });
 
@@ -1196,7 +1210,8 @@
         return {
           duration: sanitizeNumber(raw.duration, { min: 15, max: 900, integer: true, fallback: 90 }),
           autoStart: typeof raw.autoStart === 'boolean' ? raw.autoStart : true,
-          duckMusic: typeof raw.duckMusic === 'boolean' ? raw.duckMusic : false
+          duckMusic: typeof raw.duckMusic === 'boolean' ? raw.duckMusic : false,
+          keepAwake: typeof raw.keepAwake === 'boolean' ? raw.keepAwake : true // on unless turned off
         };
       }
 
@@ -1211,7 +1226,7 @@
 
       function saveRestSettings() {
         try {
-          localStorage.setItem(REST_KEY, JSON.stringify({ duration: rest.duration, autoStart: rest.autoStart, duckMusic: rest.duckMusic }));
+          localStorage.setItem(REST_KEY, JSON.stringify({ duration: rest.duration, autoStart: rest.autoStart, duckMusic: rest.duckMusic, keepAwake: rest.keepAwake }));
         } catch (e) {
           // non-critical
         }
@@ -1225,6 +1240,7 @@
       function renderRestSettings() {
         document.getElementById('restAutoStart').checked = rest.autoStart;
         document.getElementById('restDuckMusic').checked = rest.duckMusic;
+        document.getElementById('restKeepAwake').checked = rest.keepAwake;
       }
 
       function restPresetClass(active) {
@@ -1543,6 +1559,7 @@
         rest.total = sanitizeNumber(saved.total, { min: 1, max: 3600, fallback: Math.ceil((endsAt - now) / 1000) });
         rest.exId = typeof saved.exId === 'string' ? sanitizeId(saved.exId, '') : '';
         showRestBar(endsAt);
+        updateWakeLock(); // may be refused without a tap after a relaunch: then it retries on the next tap
         // the bell needs one tap first (browser audio rules), so unlock it on the next touch
         unlockAudioOnNextTap();
       }
@@ -1569,6 +1586,96 @@
         stopUnlockListeners = teardown;
       }
 
+      // Screen Wake Lock ("Keep screen on during rests"): iOS freezes a web app when the phone locks, so the
+      // rest can't finish while locked. Hold a wake lock while a rest counts down or REST OVER is showing.
+      // The browser drops it when the page is hidden; it is asked for again on return. Feature-detected:
+      // where unsupported or refused nothing changes. (iOS support in home-screen apps depends on the iOS
+      // version; can't be tested on a real iPhone here.) Not part of the update busy() check.
+      let wakeLockSentinel = null; // the one wake lock we hold
+      let wakeLockRequesting = false; // a request is in flight (no duplicates)
+      let stopWakeLockRetry = null; // removes the "try again on the next tap" listeners
+
+      function restAlertShowing() {
+        return !document.getElementById('restAlert').classList.contains('hidden');
+      }
+
+      function wakeLockWanted() {
+        return rest.keepAwake === true && !document.hidden && (Boolean(rest.endsAt) || restAlertShowing());
+      }
+
+      function releaseWakeLock() {
+        if (stopWakeLockRetry) stopWakeLockRetry();
+        const sentinel = wakeLockSentinel;
+        wakeLockSentinel = null;
+        if (!sentinel) return;
+        try {
+          const r = sentinel.release();
+          if (r && r.catch) r.catch(() => {});
+        } catch (e) {
+          // already released
+        }
+      }
+
+      // Refused (e.g. right after a relaunch, before any tap): try again on the next tap while still wanted
+      function retryWakeLockOnNextTap() {
+        if (stopWakeLockRetry || !wakeLockWanted()) return;
+        const events = ['click', 'touchend'];
+        const handler = () => {
+          teardown();
+          updateWakeLock();
+        };
+        const teardown = () => {
+          events.forEach((t) => document.removeEventListener(t, handler, true));
+          if (stopWakeLockRetry === teardown) stopWakeLockRetry = null;
+        };
+        events.forEach((t) => document.addEventListener(t, handler, true));
+        stopWakeLockRetry = teardown;
+      }
+
+      function requestWakeLock() {
+        if (wakeLockSentinel || wakeLockRequesting) return;
+        const api = navigator.wakeLock;
+        if (!api || typeof api.request !== 'function') return; // unsupported
+        let pending;
+        try {
+          pending = api.request('screen'); // called straight from the tap that started the rest
+        } catch (e) {
+          retryWakeLockOnNextTap();
+          return;
+        }
+        wakeLockRequesting = true;
+        Promise.resolve(pending).then(
+          (sentinel) => {
+            wakeLockRequesting = false;
+            if (!sentinel) return;
+            if (!wakeLockWanted() || wakeLockSentinel) {
+              // no longer needed (rest over / switched off / hidden) while the request was in flight
+              try { const r = sentinel.release(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ }
+              return;
+            }
+            wakeLockSentinel = sentinel;
+            try {
+              // the browser releases it by itself (page hidden): keep our state accurate
+              sentinel.addEventListener('release', () => {
+                if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+              });
+            } catch (e) {
+              // no events: state is refreshed on the next update anyway
+            }
+          },
+          () => {
+            wakeLockRequesting = false;
+            retryWakeLockOnNextTap();
+          }
+        );
+      }
+
+      // Call whenever a rest starts/stops, REST OVER shows/hides, the switch changes or the page comes back
+      function updateWakeLock() {
+        if (wakeLockWanted()) requestWakeLock();
+        else releaseWakeLock();
+      }
+
       function showRestBar(endsAt) {
         rest.endsAt = endsAt;
         document.getElementById('restLabel').textContent = 'Resting';
@@ -1581,12 +1688,13 @@
 
       function startRest(seconds = rest.duration, exId = '') {
         cancelPendingBell(); // an old bell must never play when a new rest begins
-        hideRestAlert();
+        hideRestAlert(true); // (a new rest follows: keep any wake lock)
         primeAudio();
         rest.total = seconds;
         rest.exId = exId;
         showRestBar(Date.now() + seconds * 1000);
         saveRunningRest();
+        updateWakeLock(); // still inside the tap that started the rest
       }
 
       function adjustRest(deltaSec) {
@@ -1601,7 +1709,9 @@
         updateRestBar();
       }
 
-      function stopRest() {
+      // keepWakeForAlert: the REST OVER banner follows right away (keeps the wake lock instead of
+      // releasing and asking again). Skip / -15 to zero release it.
+      function stopRest(keepWakeForAlert = false) {
         if (stopUnlockListeners) stopUnlockListeners(); // no stray "unlock audio" listeners after the rest
         clearInterval(rest.tick);
         rest.tick = null;
@@ -1611,10 +1721,11 @@
         document.getElementById('restBar').classList.add('hidden');
         positionToast();
         document.title = rest.baseTitle;
+        if (keepWakeForAlert !== true) updateWakeLock();
       }
 
       function finishRest() {
-        stopRest();
+        stopRest(true);
         playRestOverSound();
         // Android only: iPhones (WebKit) have no Vibration API
         // (and only after a tap: browsers block vibrate() before any user interaction and log an error)
@@ -1632,9 +1743,11 @@
         positionToast();
         clearTimeout(restAlertTimer);
         restAlertTimer = setTimeout(hideRestAlert, 30000);
+        updateWakeLock(); // the screen stays on while the banner shows
       }
 
-      function hideRestAlert() {
+      // newRestFollows: called by startRest (keeps the wake lock; startRest updates it)
+      function hideRestAlert(newRestFollows = false) {
         // dismissing during the bell window cancels a bell that hasn't started yet (the tap could otherwise
         // let a pending resume() go through and ring right after the dismiss); a ringing bell is ended by
         // the banner's tap handler (endBell), not here
@@ -1645,6 +1758,7 @@
         if (el.classList.contains('hidden')) return;
         el.classList.add('hidden');
         positionToast();
+        if (newRestFollows !== true) updateWakeLock(); // banner gone (tap or 30 s): release unless a rest runs
       }
 
       // Unit UI
@@ -2811,7 +2925,7 @@
       let shareInProgress = false; // one Share Sheet at a time (a double tap must not also download)
       function exportBackup() {
         if (shareInProgress) return;
-        const json = JSON.stringify({ unit, workouts, dailyGoals, dailyLogs, cardioLogs, restByExercise: Object.fromEntries(restByExercise), restSettings: { duration: rest.duration, autoStart: rest.autoStart, duckMusic: rest.duckMusic } }, null, 2);
+        const json = JSON.stringify({ unit, workouts, dailyGoals, dailyLogs, cardioLogs, restByExercise: Object.fromEntries(restByExercise), restSettings: { duration: rest.duration, autoStart: rest.autoStart, duckMusic: rest.duckMusic, keepAwake: rest.keepAwake } }, null, 2);
         const filename = `ironlog-workouts-${todayISO()}.json`;
         // iOS home-screen apps can't reliably download files: use the Share Sheet (-> Save to Files)
         if (isIOSDevice() && typeof File === 'function' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
@@ -2886,6 +3000,7 @@
             if (importedRest) {
               // "Lower music instead of pausing" only changes when the file has a real true/false for it
               if (typeof parsed.restSettings.duckMusic !== 'boolean') delete importedRest.duckMusic;
+              if (typeof parsed.restSettings.keepAwake !== 'boolean') delete importedRest.keepAwake; // same rule
               next.restSettings = importedRest;
             }
           }
@@ -2918,6 +3033,7 @@
               Object.assign(rest, next.restSettings);
               saveRestSettings();
               renderRestSettings();
+              updateWakeLock(); // "Keep screen on" may have changed (the confirm tap counts as a gesture)
             }
             saveStorage();
             renderUnitToggle();
@@ -3438,9 +3554,15 @@
         rest.duckMusic = e.target.checked;
         saveRestSettings();
       });
+      // Applies right away (the toggle is a tap): on during a rest -> wake lock now; off -> released now
+      document.getElementById('restKeepAwake').addEventListener('change', (e) => {
+        rest.keepAwake = e.target.checked;
+        saveRestSettings();
+        updateWakeLock();
+      });
       document.getElementById('restMinusBtn').addEventListener('click', () => adjustRest(-15));
       document.getElementById('restPlusBtn').addEventListener('click', () => adjustRest(15));
-      document.getElementById('restStopBtn').addEventListener('click', stopRest);
+      document.getElementById('restStopBtn').addEventListener('click', () => stopRest());
       // Tapping REST OVER also ends a ringing bell early (quick fade, then the audio is released)
       document.getElementById('restAlertBtn').addEventListener('click', () => {
         endBell(true);
@@ -3449,6 +3571,7 @@
       // Timers are throttled in background tabs; catch up as soon as the app is visible again
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden && rest.endsAt) updateRestBar();
+        updateWakeLock(); // the browser dropped the wake lock while hidden: ask again if still needed
       });
 
       // Keep the in-progress workout safe: save on every change and when the app is hidden
