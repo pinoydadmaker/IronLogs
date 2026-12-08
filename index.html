@@ -1404,8 +1404,27 @@
         bellPending = false;
         clearTimeout(bellEndTimer);
         bellEndTimer = null;
+        const bell = ringingBell;
         ringingBell = null; // a new rest is running: no release for it (the next bell needs the audio on)
+        if (bell) fadeOutBell(bell, () => {}); // don't let the old bell keep ringing over the new rest
         setAudioSessionType('ambient');
+      }
+
+      // Quick ~120 ms fade, then disconnect the bell's output (and run `then`, e.g. the audio release).
+      function fadeOutBell(bell, then) {
+        try {
+          const gain = bell.output.gain;
+          const now = bell.ctx.currentTime;
+          gain.cancelScheduledValues(now);
+          gain.setValueAtTime(gain.value, now);
+          gain.linearRampToValueAtTime(0, now + 0.12);
+        } catch (e) {
+          // no fade possible: it just stops
+        }
+        setTimeout(() => {
+          try { bell.output.disconnect(); } catch (e) { /* already gone */ }
+          then();
+        }, 150);
       }
 
       // Suspend our audio so iOS can let other apps resume / restore their volume, then 'ambient'.
@@ -1443,24 +1462,12 @@
         ringingBell = null;
         clearTimeout(bellEndTimer);
         bellEndTimer = null;
-        const stopAndRelease = () => {
+        if (!early) {
           try { bell.output.disconnect(); } catch (e) { /* already gone */ }
           releaseAudio(bell.ctx);
-        };
-        if (!early) {
-          stopAndRelease();
           return;
         }
-        try {
-          const gain = bell.output.gain;
-          const now = bell.ctx.currentTime;
-          gain.cancelScheduledValues(now);
-          gain.setValueAtTime(gain.value, now);
-          gain.linearRampToValueAtTime(0, now + 0.12);
-        } catch (e) {
-          // no fade possible: it just stops
-        }
-        setTimeout(stopAndRelease, 150);
+        fadeOutBell(bell, () => releaseAudio(bell.ctx));
       }
 
       // Rings the bell now, or within BELL_WINDOW_MS once the audio can start; never later. (On iOS a
@@ -3711,6 +3718,7 @@
         // (re-checked every 8 s, so the update still applies once the dialog closes / the share settles)
         const busy = () =>
           Boolean(rest.endsAt) ||
+          bellPending || Boolean(ringingBell) || // don't cut off a bell (clears within ~7 s); the banner itself never blocks
           goalDrafts.length > 0 ||
           document.getElementById('cardioValue').value !== '' ||
           shareInProgress ||
