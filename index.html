@@ -66,7 +66,7 @@
   <!-- Built from src/input.css with Tailwind (see README: "Changing styles").
        APP VERSION: the ?v= number below is the app version. When releasing a change, bump it
        together with VERSION in sw.js (same number). -->
-  <link id="appStyles" rel="stylesheet" href="styles.css?v=13" />
+  <link id="appStyles" rel="stylesheet" href="styles.css?v=14" />
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
   <!-- Top Bar -->
@@ -270,22 +270,14 @@
               <span>Auto-start when a set is checked</span>
             </label>
           </div>
-          <div class="mt-2 grid gap-2 sm:grid-cols-2">
-            <div>
-              <label class="inline-flex cursor-pointer items-center gap-1.5 py-1 text-xs text-slate-400">
-                <input id="restDuckMusic" type="checkbox" aria-describedby="restDuckMusicHelp" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
-                <span>Don't pause my music</span>
-              </label>
-              <p id="restDuckMusicHelp" class="mt-0.5 pl-5 text-[11px] leading-snug text-slate-400">The bell plays over YouTube/music instead of pausing it (iPhone may lower the music during the bell; silent when your phone is on silent).</p>
-            </div>
-            <div>
-              <label class="inline-flex cursor-pointer items-center gap-1.5 py-1 text-xs text-slate-400">
-                <input id="restKeepAwake" type="checkbox" aria-describedby="restKeepAwakeHelp" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
-                <span>Keep screen on during rests</span>
-              </label>
-              <p id="restKeepAwakeHelp" class="mt-0.5 pl-5 text-[11px] leading-snug text-slate-400">Stops your phone auto-locking while a rest counts down (pressing the lock button still locks it).</p>
-            </div>
+          <div class="mt-1">
+            <label class="inline-flex cursor-pointer items-center gap-1.5 py-1 text-xs text-slate-400">
+              <input id="restKeepAwake" type="checkbox" aria-describedby="restKeepAwakeHelp" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
+              <span>Keep screen on during rests</span>
+            </label>
+            <p id="restKeepAwakeHelp" class="mt-0.5 pl-5 text-[11px] leading-snug text-slate-400">Stops your phone auto-locking while a rest counts down (pressing the lock button still locks it).</p>
           </div>
+          <p id="restBellNote" class="mt-2 text-xs leading-snug text-slate-400">The rest bell plays over your music without pausing it. It can't be heard when your phone is on silent; the red REST OVER banner still shows.</p>
         </div>
       </div>
 
@@ -1146,9 +1138,8 @@
       // Rest Timer
       // duration = default for exercises with no remembered time (the last preset picked anywhere)
       // exId = the exercise card whose rest is running (if any)
-      // duckMusic ("Don't pause my music"): ring the bell on top of other audio, which iOS may lower
       // keepAwake ("Keep screen on during rests"): hold a screen wake lock while a rest counts down / REST OVER shows
-      const rest = { duration: 90, autoStart: true, duckMusic: false, keepAwake: true, endsAt: 0, total: 0, exId: '', tick: null, audioCtx: null, baseTitle: document.title };
+      const rest = { duration: 90, autoStart: true, keepAwake: true, endsAt: 0, total: 0, exId: '', tick: null, audioCtx: null, baseTitle: document.title };
 
       const sanitizeRestSeconds = (val, fallback) => sanitizeNumber(val, { min: 15, max: 900, integer: true, fallback });
 
@@ -1203,14 +1194,14 @@
         return rememberedRest(name) || rest.duration;
       }
 
-      // { duration, autoStart } from storage or an imported file; null when not usable
+      // { duration, autoStart, keepAwake } from storage or an imported file; null when not usable
       function sanitizeRestSettings(raw) {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-        // only real booleans count; settings saved before "Don't pause my music" existed mean off
+        // only real booleans count (missing / invalid -> the default)
         return {
           duration: sanitizeNumber(raw.duration, { min: 15, max: 900, integer: true, fallback: 90 }),
           autoStart: typeof raw.autoStart === 'boolean' ? raw.autoStart : true,
-          duckMusic: typeof raw.duckMusic === 'boolean' ? raw.duckMusic : false,
+          // (an old stored duckMusic from v13 is simply ignored)
           keepAwake: typeof raw.keepAwake === 'boolean' ? raw.keepAwake : true // on unless turned off
         };
       }
@@ -1226,7 +1217,7 @@
 
       function saveRestSettings() {
         try {
-          localStorage.setItem(REST_KEY, JSON.stringify({ duration: rest.duration, autoStart: rest.autoStart, duckMusic: rest.duckMusic, keepAwake: rest.keepAwake }));
+          localStorage.setItem(REST_KEY, JSON.stringify({ duration: rest.duration, autoStart: rest.autoStart, keepAwake: rest.keepAwake }));
         } catch (e) {
           // non-critical
         }
@@ -1239,7 +1230,6 @@
 
       function renderRestSettings() {
         document.getElementById('restAutoStart').checked = rest.autoStart;
-        document.getElementById('restDuckMusic').checked = rest.duckMusic;
         document.getElementById('restKeepAwake').checked = rest.keepAwake;
       }
 
@@ -1293,9 +1283,8 @@
           const Ctx = window.AudioContext || window.webkitAudioContext;
           if (!Ctx) return;
           if (!rest.audioCtx) rest.audioCtx = new Ctx();
-          // Always resume on a tap, even when it reports 'running': a suspend() started after the last
-          // bell may still be in flight, and audio commands run in order, so this keeps the audio on for
-          // the coming rest. (iOS can also report 'interrupted'.)
+          // Always resume on a tap, even when it reports 'running' (iOS can also report 'interrupted', or have
+          // suspended the context in the background): this keeps the audio on for the coming rest.
           const resumed = rest.audioCtx.resume();
           if (resumed && resumed.catch) resumed.catch(() => {});
         } catch (e) {
@@ -1367,19 +1356,11 @@
       }
 
       // iOS audio session (WebKit Audio Session API, Safari/iOS 17+; feature-detected, no-op elsewhere).
-      // 'ambient' mixes with other apps (YouTube keeps playing, priming our audio on a set tick doesn't
-      // pause it) but obeys the silent switch, so it's the resting state.
-      // Bell, default: 'playback', which rings even in silent mode (owner-tested on iPhone) but pauses other
-      // audio. "Don't pause my music" on: 'transient' (the W3C type for short notification-style
-      // sounds played on top of other audio, which the system may lower/duck; may be muted on silent).
-      // When the bell ends (about 1 s after its last strike, or early when the REST OVER banner is tapped)
-      // we suspend our AudioContext (that ends our audio session, which is what lets iOS resume / restore the
-      // other app) and go back to 'ambient'. The next set tick / Start tap resumes the context (a user
-      // gesture, so iOS allows it) before the next bell is needed.
-      // NOTE: can't be tested on a real iPhone here; what the other app does (resume, volume) is up to iOS
-      // and that app. The duck type is one constant so another type can be tried after on-device testing.
-      const BELL_SESSION_TYPE = 'playback';
-      const BELL_SESSION_TYPE_DUCK = 'transient';
+      // Always 'ambient' (set once at startup): our sound mixes with other apps, so the bell plays over
+      // YouTube/music without pausing it. It follows the silent switch (silent mode = no bell; the red REST
+      // OVER banner still shows). The session type is never changed for the bell, so there is nothing to
+      // release afterwards. (v12/v13 tried 'playback' / 'transient' for the bell; on the owner's iPhone both
+      // paused YouTube for good.)
       function setAudioSessionType(type) {
         try {
           if ('audioSession' in navigator && navigator.audioSession && navigator.audioSession.type !== type) {
@@ -1394,24 +1375,21 @@
       let bellToken = 0; // bumped to cancel a bell that is still waiting for the audio to start
       let bellPending = false; // true while a bell waits for the audio (not yet ringing)
       let ringingBell = null; // { ctx, output } while a bell sounds (output = its last gain node, for the fade)
-      let bellEndTimer = null; // ends the ringing bell about 1 s after its natural end
+      let bellEndTimer = null; // forgets the ringing bell about 1 s after its natural end
 
-      // A new rest (or a dismiss during the bell window): drop a waiting bell and forget a ringing one.
-      // 'ambient' is set right away (not on a timer), so a tap that follows (startRest -> primeAudio)
-      // resumes under 'ambient' and doesn't pause other apps' audio.
+      // A new rest (or a dismiss during the bell window): drop a waiting bell and fade out a ringing one.
       function cancelPendingBell() {
         bellToken++;
         bellPending = false;
         clearTimeout(bellEndTimer);
         bellEndTimer = null;
         const bell = ringingBell;
-        ringingBell = null; // a new rest is running: no release for it (the next bell needs the audio on)
-        if (bell) fadeOutBell(bell, () => {}); // don't let the old bell keep ringing over the new rest
-        setAudioSessionType('ambient');
+        ringingBell = null;
+        if (bell) fadeOutBell(bell); // don't let the old bell keep ringing over the new rest
       }
 
-      // Quick ~120 ms fade, then disconnect the bell's output (and run `then`, e.g. the audio release).
-      function fadeOutBell(bell, then) {
+      // Quick ~120 ms fade, then disconnect the bell's output.
+      function fadeOutBell(bell) {
         try {
           const gain = bell.output.gain;
           const now = bell.ctx.currentTime;
@@ -1423,69 +1401,37 @@
         }
         setTimeout(() => {
           try { bell.output.disconnect(); } catch (e) { /* already gone */ }
-          then();
         }, 150);
       }
 
-      // Suspend our audio so iOS can let other apps resume / restore their volume, then 'ambient'.
-      // Skipped while a new rest is running, so the next bell never depends on a resume without a tap.
-      function releaseAudio(ctx) {
-        if (ctx && ctx.state === 'running' && !rest.endsAt && typeof ctx.suspend === 'function') {
-          let done = false;
-          const finish = () => {
-            if (done) return;
-            done = true;
-            setAudioSessionType('ambient');
-            // a rest started while the suspend was in flight: make sure its bell can play
-            if (rest.endsAt && ctx.state !== 'running') {
-              try { const r = ctx.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ }
-            }
-          };
-          try {
-            const p = ctx.suspend();
-            if (p && typeof p.then === 'function') p.then(finish, finish);
-            else finish();
-          } catch (e) {
-            finish();
-          }
-          setTimeout(finish, 1000); // never wait forever on suspend()
-          return;
-        }
-        setAudioSessionType('ambient');
-      }
-
       // The one way a ringing bell ends (idempotent): naturally (early=false) or when the banner is tapped
-      // (early=true: fade out over ~120 ms first). Then stop its sound, release the audio, go back to 'ambient'.
+      // (early=true: fade out over ~120 ms first).
       function endBell(early) {
         const bell = ringingBell;
         if (!bell) return;
         ringingBell = null;
         clearTimeout(bellEndTimer);
         bellEndTimer = null;
-        if (!early) {
+        if (early) fadeOutBell(bell);
+        else {
           try { bell.output.disconnect(); } catch (e) { /* already gone */ }
-          releaseAudio(bell.ctx);
-          return;
         }
-        fadeOutBell(bell, () => releaseAudio(bell.ctx));
       }
 
       // Rings the bell now, or within BELL_WINDOW_MS once the audio can start; never later. (On iOS a
       // resume() can stay pending until the next tap, which used to play an old bell when the next rest began.)
       function playRestOverSound() {
         const ctx = rest.audioCtx;
-        if (!ctx) return; // audio never unlocked (e.g. a restored rest with no tap yet): leave the session alone
-        const duck = rest.duckMusic === true; // fixed per bell: a toggle applies from the next bell
+        if (!ctx) return; // audio never unlocked (e.g. a restored rest with no tap yet)
         const token = ++bellToken;
         const deadline = Date.now() + BELL_WINDOW_MS;
         bellPending = true;
-        setAudioSessionType(duck ? BELL_SESSION_TYPE_DUCK : BELL_SESSION_TYPE);
         const tryPlay = () => {
           if (token !== bellToken || Date.now() > deadline || ctx.state !== 'running') return;
           bellToken++; // used up: nothing else may play this bell
           bellPending = false;
           if (ringingBell) {
-            // (only possible if an earlier bell is somehow still sounding) silence it, no release
+            // (only possible if an earlier bell is somehow still sounding) silence it
             try { ringingBell.output.disconnect(); } catch (e) { /* ignore */ }
             clearTimeout(bellEndTimer);
           }
@@ -1495,7 +1441,6 @@
             bellEndTimer = setTimeout(() => endBell(false), (bell.end - ctx.currentTime) * 1000 + 1000);
           } catch (e) {
             ringingBell = null;
-            setAudioSessionType('ambient');
           }
         };
         if (ctx.state === 'running') {
@@ -1513,7 +1458,6 @@
           if (token === bellToken) {
             bellToken++;
             bellPending = false;
-            setAudioSessionType('ambient');
           }
         }, BELL_WINDOW_MS + 50);
       }
@@ -2955,7 +2899,7 @@
       let shareInProgress = false; // one Share Sheet at a time (a double tap must not also download)
       function exportBackup() {
         if (shareInProgress) return;
-        const json = JSON.stringify({ unit, workouts, dailyGoals, dailyLogs, cardioLogs, restByExercise: Object.fromEntries(restByExercise), restSettings: { duration: rest.duration, autoStart: rest.autoStart, duckMusic: rest.duckMusic, keepAwake: rest.keepAwake } }, null, 2);
+        const json = JSON.stringify({ unit, workouts, dailyGoals, dailyLogs, cardioLogs, restByExercise: Object.fromEntries(restByExercise), restSettings: { duration: rest.duration, autoStart: rest.autoStart, keepAwake: rest.keepAwake } }, null, 2);
         const filename = `ironlog-workouts-${todayISO()}.json`;
         // iOS home-screen apps can't reliably download files: use the Share Sheet (-> Save to Files)
         if (isIOSDevice() && typeof File === 'function' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
@@ -3028,9 +2972,8 @@
             if (parsed.restByExercise && typeof parsed.restByExercise === 'object' && !Array.isArray(parsed.restByExercise)) next.restByExercise = sanitizeRestByExercise(parsed.restByExercise);
             const importedRest = sanitizeRestSettings(parsed.restSettings);
             if (importedRest) {
-              // "Don't pause my music" only changes when the file has a real true/false for it
-              if (typeof parsed.restSettings.duckMusic !== 'boolean') delete importedRest.duckMusic;
-              if (typeof parsed.restSettings.keepAwake !== 'boolean') delete importedRest.keepAwake; // same rule
+              // "Keep screen on" only changes when the file has a real true/false for it
+              if (typeof parsed.restSettings.keepAwake !== 'boolean') delete importedRest.keepAwake;
               next.restSettings = importedRest;
             }
           }
@@ -3579,11 +3522,6 @@
         rest.autoStart = e.target.checked;
         saveRestSettings();
       });
-      // Applies from the next bell (a bell already ringing or waiting keeps the setting it started with)
-      document.getElementById('restDuckMusic').addEventListener('change', (e) => {
-        rest.duckMusic = e.target.checked;
-        saveRestSettings();
-      });
       // Applies right away (the toggle is a tap): on during a rest -> wake lock now; off -> released now
       document.getElementById('restKeepAwake').addEventListener('change', (e) => {
         rest.keepAwake = e.target.checked;
@@ -3593,7 +3531,7 @@
       document.getElementById('restMinusBtn').addEventListener('click', () => adjustRest(-15));
       document.getElementById('restPlusBtn').addEventListener('click', () => adjustRest(15));
       document.getElementById('restStopBtn').addEventListener('click', () => stopRest());
-      // Tapping REST OVER also ends a ringing bell early (quick fade, then the audio is released)
+      // Tapping REST OVER also ends a ringing bell early (quick fade)
       document.getElementById('restAlertBtn').addEventListener('click', () => {
         endBell(true);
         hideRestAlert();
