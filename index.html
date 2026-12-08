@@ -265,21 +265,21 @@
               <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-timer h-3.5 w-3.5 text-violet-400" aria-hidden="true"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>
               <span>Rest timer</span>
             </div>
-            <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-400">
+            <label class="inline-flex cursor-pointer items-center gap-1.5 py-1 text-xs text-slate-400">
               <input id="restAutoStart" type="checkbox" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
               <span>Auto-start when a set is checked</span>
             </label>
           </div>
           <div class="mt-2 grid gap-2 sm:grid-cols-2">
             <div>
-              <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-400">
+              <label class="inline-flex cursor-pointer items-center gap-1.5 py-1 text-xs text-slate-400">
                 <input id="restDuckMusic" type="checkbox" aria-describedby="restDuckMusicHelp" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
-                <span>Lower music instead of pausing</span>
+                <span>Don't pause my music</span>
               </label>
-              <p id="restDuckMusicHelp" class="mt-0.5 pl-5 text-[11px] leading-snug text-slate-400">Bell plays over YouTube/music at lowered volume, then restores it (may be muted when your phone is on silent).</p>
+              <p id="restDuckMusicHelp" class="mt-0.5 pl-5 text-[11px] leading-snug text-slate-400">The bell plays over YouTube/music instead of pausing it (iPhone may lower the music during the bell; silent when your phone is on silent).</p>
             </div>
             <div>
-              <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-400">
+              <label class="inline-flex cursor-pointer items-center gap-1.5 py-1 text-xs text-slate-400">
                 <input id="restKeepAwake" type="checkbox" aria-describedby="restKeepAwakeHelp" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
                 <span>Keep screen on during rests</span>
               </label>
@@ -1146,7 +1146,7 @@
       // Rest Timer
       // duration = default for exercises with no remembered time (the last preset picked anywhere)
       // exId = the exercise card whose rest is running (if any)
-      // duckMusic ("Lower music instead of pausing"): ring the bell on top of other audio, which iOS may lower
+      // duckMusic ("Don't pause my music"): ring the bell on top of other audio, which iOS may lower
       // keepAwake ("Keep screen on during rests"): hold a screen wake lock while a rest counts down / REST OVER shows
       const rest = { duration: 90, autoStart: true, duckMusic: false, keepAwake: true, endsAt: 0, total: 0, exId: '', tick: null, audioCtx: null, baseTitle: document.title };
 
@@ -1206,7 +1206,7 @@
       // { duration, autoStart } from storage or an imported file; null when not usable
       function sanitizeRestSettings(raw) {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-        // only real booleans count; settings saved before "Lower music instead of pausing" existed mean off
+        // only real booleans count; settings saved before "Don't pause my music" existed mean off
         return {
           duration: sanitizeNumber(raw.duration, { min: 15, max: 900, integer: true, fallback: 90 }),
           autoStart: typeof raw.autoStart === 'boolean' ? raw.autoStart : true,
@@ -1370,7 +1370,7 @@
       // 'ambient' mixes with other apps (YouTube keeps playing, priming our audio on a set tick doesn't
       // pause it) but obeys the silent switch, so it's the resting state.
       // Bell, default: 'playback', which rings even in silent mode (owner-tested on iPhone) but pauses other
-      // audio. "Lower music instead of pausing" on: 'transient' (the W3C type for short notification-style
+      // audio. "Don't pause my music" on: 'transient' (the W3C type for short notification-style
       // sounds played on top of other audio, which the system may lower/duck; may be muted on silent).
       // When the bell ends (about 1 s after its last strike, or early when the REST OVER banner is tapped)
       // we suspend our AudioContext (that ends our audio session, which is what lets iOS resume / restore the
@@ -1593,6 +1593,9 @@
       // version; can't be tested on a real iPhone here.) Not part of the update busy() check.
       let wakeLockSentinel = null; // the one wake lock we hold
       let wakeLockRequesting = false; // a request is in flight (no duplicates)
+      let wakeLockRequestId = 0; // the latest request (an older one settling late doesn't touch the flag)
+      let wakeLockRefusals = 0; // refusals in a row; tap-retries stop after 3 until the next rest
+      let lastDropRerequest = 0; // when we last asked again after the browser dropped the lock
       let stopWakeLockRetry = null; // removes the "try again on the next tap" listeners
 
       function restAlertShowing() {
@@ -1618,7 +1621,7 @@
 
       // Refused (e.g. right after a relaunch, before any tap): try again on the next tap while still wanted
       function retryWakeLockOnNextTap() {
-        if (stopWakeLockRetry || !wakeLockWanted()) return;
+        if (stopWakeLockRetry || !wakeLockWanted() || wakeLockRefusals >= 3) return; // refused 3x: wait for the next rest
         const events = ['click', 'touchend'];
         const handler = () => {
           teardown();
@@ -1640,14 +1643,22 @@
         try {
           pending = api.request('screen'); // called straight from the tap that started the rest
         } catch (e) {
+          wakeLockRefusals++;
           retryWakeLockOnNextTap();
           return;
         }
+        const id = ++wakeLockRequestId;
         wakeLockRequesting = true;
+        // a request that never settles must not block later ones for the rest of the session
+        const giveUp = setTimeout(() => {
+          if (id === wakeLockRequestId) wakeLockRequesting = false;
+        }, 5000);
         Promise.resolve(pending).then(
           (sentinel) => {
-            wakeLockRequesting = false;
+            clearTimeout(giveUp);
+            if (id === wakeLockRequestId) wakeLockRequesting = false;
             if (!sentinel) return;
+            wakeLockRefusals = 0;
             if (!wakeLockWanted() || wakeLockSentinel) {
               // no longer needed (rest over / switched off / hidden) while the request was in flight
               try { const r = sentinel.release(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ }
@@ -1655,16 +1666,27 @@
             }
             wakeLockSentinel = sentinel;
             try {
-              // the browser releases it by itself (page hidden): keep our state accurate
+              // the browser can drop it by itself (page hidden, or e.g. Low Power Mode while visible)
               sentinel.addEventListener('release', () => {
-                if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+                if (wakeLockSentinel !== sentinel) return; // we released it ourselves
+                wakeLockSentinel = null;
+                if (!wakeLockWanted()) return; // hidden: asked for again when the page comes back
+                // dropped while still needed: ask again at most once every 5 s, else on the next tap (no loops)
+                if (Date.now() - lastDropRerequest >= 5000) {
+                  lastDropRerequest = Date.now();
+                  requestWakeLock();
+                } else {
+                  retryWakeLockOnNextTap();
+                }
               });
             } catch (e) {
               // no events: state is refreshed on the next update anyway
             }
           },
           () => {
-            wakeLockRequesting = false;
+            clearTimeout(giveUp);
+            if (id === wakeLockRequestId) wakeLockRequesting = false;
+            wakeLockRefusals++;
             retryWakeLockOnNextTap();
           }
         );
@@ -1689,6 +1711,7 @@
       function startRest(seconds = rest.duration, exId = '') {
         cancelPendingBell(); // an old bell must never play when a new rest begins
         hideRestAlert(true); // (a new rest follows: keep any wake lock)
+        wakeLockRefusals = 0; // a new rest may try the wake lock again
         primeAudio();
         rest.total = seconds;
         rest.exId = exId;
@@ -2998,7 +3021,7 @@
             if (parsed.restByExercise && typeof parsed.restByExercise === 'object' && !Array.isArray(parsed.restByExercise)) next.restByExercise = sanitizeRestByExercise(parsed.restByExercise);
             const importedRest = sanitizeRestSettings(parsed.restSettings);
             if (importedRest) {
-              // "Lower music instead of pausing" only changes when the file has a real true/false for it
+              // "Don't pause my music" only changes when the file has a real true/false for it
               if (typeof parsed.restSettings.duckMusic !== 'boolean') delete importedRest.duckMusic;
               if (typeof parsed.restSettings.keepAwake !== 'boolean') delete importedRest.keepAwake; // same rule
               next.restSettings = importedRest;
