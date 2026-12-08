@@ -1,25 +1,27 @@
 # IronLogs — working rules
 
-## Code quality loop (required for all finished code)
-When a change is finished, run two subagents in a loop before anything is pushed live:
+## Code quality pass (required for all finished code)
+When a change is finished, run two subagents ONCE before anything is pushed live:
 1. **Code inspector** — analyzes and tests the change (bugs, security, regressions, performance), read-only.
 2. **Code fixer/optimizer** — fixes everything the inspector found and optimizes.
-3. The inspector re-checks the result. Repeat inspect → fix → re-inspect until the inspector reports
-   no critical, high or medium issues and all tests pass. Run at most 2 rounds, then hand off to the
-   Gemini "game time" check below (report anything still open in the hand-off).
+One pass only (inspect → fix, no re-inspect round); then hand off to the Gemini "game time" check below,
+listing anything still open.
 
 ## Gemini "game time" check (required before every merge)
-After the inspector/fixer loop (max 2 rounds), share the code to Gemini for the "game time" double-check:
-making sure the code is error-free and running as efficiently as possible. Before merging:
+After that one pass, Gemini is the inspector and Claude (the main session) is the finisher. The goal: the
+code is error-free and running as efficiently as possible.
 1. Update the Gemini review page (the Claude artifact "IronLogs Gemini Review",
    https://claude.ai/artifact/PtgBVpp7PgFCnYGkfWn8wq) with the exact branch HEAD code (index.html, sw.js,
    manifest.webmanifest) and a "game time" prompt describing what changed and asking Gemini to confirm the
    code is error-free and as efficient as possible (bugs, regressions, security, performance); replace
    everything on it.
-2. Ask the user to paste it into Gemini and bring the report back.
-3. Have the inspector verify each Gemini finding against the real code; the fixer fixes the real ones; the
-   inspector re-checks. If fixes were made, share the fixed code with Gemini again.
-4. Merge only once Gemini's game-time check is resolved and the user approves.
+2. Ask the user to paste it into a NEW Gemini chat and bring the report back (a report that quotes code
+   no longer in HEAD is a stale/duplicate reply: ask for a fresh run instead of acting on it).
+3. Claude, as finisher, verifies each Gemini finding against the real code, fixes the real ones (with
+   tests), and explains any finding that is not real.
+4. If fixes were made, update the page with the fixed code and send it back to Gemini to re-inspect;
+   repeat until Gemini reports clean.
+5. Merge only once Gemini's check is clean and the user approves.
 
 Never push to `main` or merge a pull request until the user approves.
 
