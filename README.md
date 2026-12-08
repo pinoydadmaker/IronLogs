@@ -7,7 +7,7 @@ personal workout logs
 - History, session volume trends, volume by muscle group and personal records
 - **Last time hints**: each exercise shows what you did the last time you logged it; the weight/reps boxes are pre-hinted with those numbers, and **Use last** copies all of last time's sets
 - **Rest timer**: each exercise has its own rest time — pick 1:00 / 1:30 / 2:00 / 3:00 right under the exercise name, or tap **Start** there. With "Auto-start when a set is checked" (in Session Details) on, ticking a set starts that exercise's rest. The time you pick is remembered per exercise for your next workout. ±15s, a boxing-bell "ding-ding-ding" and a vibration when rest is over (vibration on Android)
-- **Don't pause my music** (Session Details, off by default): the rest bell plays over YouTube/music instead of pausing it (iPhone may lower the music during the bell; it's silent when the phone is on silent), and the music is back to normal when the bell ends or you tap REST OVER. Tapping REST OVER also stops a ringing bell in either mode
+- **Bell over your music**: the rest bell plays over your music without pausing it. It can't be heard when your phone is on silent; the red REST OVER banner still shows (tap it to stop a ringing bell). The app shows the same note under the rest timer settings
 - **Keep screen on during rests** (Session Details, on by default): the phone doesn't auto-lock while a rest counts down or REST OVER is showing, since iOS pauses web apps while the phone is locked (pressing the lock button still locks it)
 - **Works offline / installable**: after the first visit the app loads with no internet connection and can be added to your home screen
 - All data is stored in your browser; use **Export** for backups. A workout you're in the middle of is saved as you go, so it survives the app being closed
@@ -26,9 +26,9 @@ Offline mode needs the app served over `https://` (it won't work by opening `ind
 When you change the app's files, bump the version number in **two** places (use the same number in both):
 
 - `VERSION` at the top of `sw.js`
-- the `?v=` number on the `styles.css` link in the `<head>` of `index.html` (e.g. `styles.css?v=13`); the page reads its version from there
+- the `?v=` number on the `styles.css` link in the `<head>` of `index.html` (e.g. `styles.css?v=14`); the page reads its version from there
 
-Phones pick the new version up the next time the app is opened or brought back to the foreground (a short "Updated — reloading" message appears, and a workout in progress is kept). The version you're running is shown in small text at the bottom of the page (e.g. "IronLogs v13").
+Phones pick the new version up the next time the app is opened or brought back to the foreground (a short "Updated — reloading" message appears, and a workout in progress is kept). The version you're running is shown in small text at the bottom of the page (e.g. "IronLogs v14").
 
 ## Changing styles (Tailwind)
 The page is styled with [Tailwind CSS](https://tailwindcss.com) classes, but there is no Tailwind script in the page any more: the CSS is pre-built into `styles.css` (much faster on a phone). `styles.css` only contains the classes that appear in `index.html`, so **if you add a Tailwind class that isn't used anywhere yet, rebuild it** (needs [Node.js](https://nodejs.org)):
