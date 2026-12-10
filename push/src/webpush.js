@@ -81,8 +81,8 @@ export async function vapidAuthorization(endpoint, { publicKey, privateJwk, subj
   return `vapid t=${unsigned}.${b64uEncode(sig)}, k=${publicKey}`;
 }
 
-// Sends one push. Resolves to the push service's Response.
-export async function sendPush(subscription, payloadObj, vapid, { ttl = 60, urgency = 'high', topic = '' } = {}) {
+// The request for one push: { url, init } for fetch(). Throws when the key or VAPID settings are unusable.
+export async function buildPushRequest(subscription, payloadObj, vapid, { ttl = 60, urgency = 'high', topic = '' } = {}) {
   const body = await encryptPayload(
     b64uDecode(subscription.keys.p256dh),
     b64uDecode(subscription.keys.auth),
@@ -96,5 +96,5 @@ export async function sendPush(subscription, payloadObj, vapid, { ttl = 60, urge
     Urgency: urgency
   };
   if (topic) headers.Topic = topic;
-  return fetch(subscription.endpoint, { method: 'POST', headers, body });
+  return { url: subscription.endpoint, init: { method: 'POST', headers, body } };
 }

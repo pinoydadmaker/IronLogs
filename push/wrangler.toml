@@ -17,3 +17,9 @@ class_name = "RestTimer"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["RestTimer"]
+
+# At most 30 requests a minute per IP address (a phone sends a few per rest)
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }

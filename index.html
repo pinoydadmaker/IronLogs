@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <!-- Everything is served from this site: no third-party requests are allowed -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://ironlogs-push.jomark-lagmay.workers.dev; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://ironlogs-push.ironlogs.workers.dev; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <meta name="referrer" content="no-referrer" />
   <title>IronLogs — Workout &amp; Volume Tracker</title>
   <meta name="theme-color" content="#020617" />
@@ -1233,17 +1233,22 @@
       // ---- Rest-over notification (also while another app is open or the phone is locked) ----
       // iOS freezes web apps in the background, so the in-app bell can't ring there. Instead the app tells
       // its small push service (push/ in this repo, a Cloudflare Worker) when the rest ends, and the
-      // service sends a notification at that moment. Only the end time and this phone's push address are
+      // service sends a notification at that moment. Only the time left and this phone's push address are
       // sent. Needs iOS 16.4+ with the app opened from the Home Screen. Kept per phone (not in exports).
-      const PUSH_URL = 'https://ironlogs-push.jomark-lagmay.workers.dev';
+      const PUSH_URL = 'https://ironlogs-push.ironlogs.workers.dev';
       const PUSH_PUBLIC_KEY = 'BIp4Dmtvk7IsImZvOp6jyfoIYsHQPL5oaU9r_0iHN9_u5bTY_63OGot49RumgnW76pxf1yL2RrCiHEDS7ybdQEs';
-      const PUSH_KEY = 'ironlog_push_v1'; // { enabled, sub }
+      const PUSH_KEY = 'ironlog_push_v1'; // { enabled, sub, seq }
       const PUSH_TAG = 'ironlogs-rest'; // the notification's tag (sw.js uses the same)
       // still in the app near the end: the bell rings here, so the notification is called off this early
       const PUSH_CANCEL_LEAD_MS = 3000;
       const PUSH_HELP = "Plays your phone's notification sound when a rest ends, even in another app or with the phone locked (not on silent).";
       const PUSH_DENIED = 'Notifications are off for IronLogs. Turn them on in iPhone Settings → Notifications → IronLogs, then try again.';
+      const PUSH_STOPPED = 'Notifications stopped. Turn the switch on again to restart them.';
+      const PUSH_DEBOUNCE_MS = 500; // ±15 taps in a row send one update
+      // scheduledFor: the rest end the service was told about (0: none pending)
       const push = { enabled: false, sub: null, seq: 0, scheduledFor: 0, busy: false };
+      let pushTimer = null; // a held-back schedule (±15)
+      let pushUnsubscribing = Promise.resolve(); // switching on again waits for a switch-off to finish
 
       const pushSupported = () =>
         window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -1259,6 +1264,7 @@
           if (raw && typeof raw === 'object') {
             push.enabled = raw.enabled === true;
             push.sub = validPushSub(raw.sub) ? { endpoint: raw.sub.endpoint, keys: { p256dh: raw.sub.keys.p256dh, auth: raw.sub.keys.auth } } : null;
+            push.seq = Number.isSafeInteger(raw.seq) && raw.seq > 0 ? raw.seq : 0;
           }
         } catch (e) {
           // keep off
@@ -1269,7 +1275,7 @@
 
       function savePushSettings() {
         try {
-          localStorage.setItem(PUSH_KEY, JSON.stringify({ enabled: push.enabled, sub: push.sub }));
+          localStorage.setItem(PUSH_KEY, JSON.stringify({ enabled: push.enabled, sub: push.sub, seq: push.seq }));
         } catch (e) {
           // non-critical
         }
@@ -1313,18 +1319,30 @@
           await sub.unsubscribe().catch(() => {});
           sub = null;
         }
-        if (!sub && create) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKeyBytes() });
+        if (!sub && create) {
+          try {
+            sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKeyBytes() });
+          } catch (e) {
+            // refused for good (not a network hiccup): the caller turns the switch off
+            if (e && /^(NotAllowedError|InvalidStateError|NotSupportedError|InvalidAccessError)$/.test(e.name)) e.pushRefused = true;
+            throw e;
+          }
+        }
         const json = sub ? sub.toJSON() : null;
         return validPushSub(json) ? { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } } : null;
       }
 
       // Fire-and-forget: keepalive lets it finish while iOS is putting the app away.
       // text/plain keeps it a "simple" request (no extra preflight round trip first).
+      // The service gets the time left (`in`), not the end time, so a phone clock that is off doesn't matter.
       function pushSend(action) {
         if (!push.enabled || !push.sub) return;
-        push.seq = Math.max(Date.now(), push.seq + 1); // only grows, also across launches
+        const now = Date.now();
+        push.seq = Math.max(now, push.seq + 1); // only grows, also across launches (saved)
+        if (push.seq > now + 3600 * 1000) push.seq = now; // clock set back an hour+: the service accepts that
+        savePushSettings();
         const body = { sub: push.sub, seq: push.seq };
-        if (action === 'schedule') body.at = Math.round(rest.endsAt);
+        if (action === 'schedule') body.in = Math.max(0, Math.round(rest.endsAt - now));
         try {
           fetch(`${PUSH_URL}/${action}`, {
             method: 'POST',
@@ -1339,16 +1357,49 @@
         }
       }
 
-      function pushSchedule() {
-        if (!rest.endsAt || !push.enabled) return;
+      // debounce: hold it back this long while the app is open (±15 taps); sent at once when the app is left
+      function pushSchedule(debounce = false) {
+        if (!rest.endsAt || !push.enabled || !push.sub) return;
         push.scheduledFor = rest.endsAt;
+        clearTimeout(pushTimer);
+        pushTimer = null;
+        if (debounce && !document.hidden) {
+          pushTimer = setTimeout(() => {
+            pushTimer = null;
+            if (rest.endsAt && push.scheduledFor) pushSend('schedule');
+          }, PUSH_DEBOUNCE_MS);
+          return;
+        }
         pushSend('schedule');
       }
 
-      function pushCancel() {
-        if (!push.scheduledFor) return;
+      // A held-back schedule goes out now (the app is being put away)
+      function pushFlush() {
+        if (pushTimer) pushSchedule();
+      }
+
+      // Forget the pending notification without telling the service (the rest ended at its time: the
+      // notification fires at that same moment, so a cancel could only race it)
+      function pushForget() {
+        clearTimeout(pushTimer);
+        pushTimer = null;
         push.scheduledFor = 0;
-        pushSend('cancel');
+      }
+
+      function pushCancel() {
+        const pending = push.scheduledFor;
+        pushForget();
+        if (pending) pushSend('cancel');
+      }
+
+      // Switched off: also drop this phone's push address (errors ignored)
+      function pushUnsubscribe() {
+        push.sub = null;
+        if (!pushSupported()) return;
+        pushUnsubscribing = withTimeout(navigator.serviceWorker.ready, 10000)
+          .then((reg) => reg.pushManager.getSubscription())
+          .then((sub) => sub && sub.unsubscribe())
+          .catch(() => {});
       }
 
       // A notification that already arrived is cleared once the app is open again
@@ -1371,7 +1422,7 @@
           return;
         }
         pushRefreshing = true;
-        getPushSubscription(true)
+        withTimeout(getPushSubscription(true), 15000)
           .then((sub) => {
             if (!sub || !push.enabled) return;
             const changed = !push.sub || push.sub.endpoint !== sub.endpoint || push.sub.keys.p256dh !== sub.keys.p256dh;
@@ -1379,7 +1430,16 @@
             savePushSettings();
             if (changed && rest.endsAt && rest.endsAt - Date.now() > PUSH_CANCEL_LEAD_MS) pushSchedule();
           })
-          .catch(() => {})
+          .catch((e) => {
+            // the phone refused a new push address (and there is none): stop until switched on again.
+            // Timeouts and network hiccups keep the current state.
+            if (!e || !e.pushRefused || !push.enabled || push.busy) return;
+            pushForget();
+            push.enabled = false;
+            push.sub = null;
+            savePushSettings();
+            renderPushSettings(PUSH_STOPPED);
+          })
           .finally(() => {
             pushRefreshing = false;
           });
@@ -1628,6 +1688,7 @@
         const remaining = (rest.endsAt - Date.now()) / 1000;
         if (remaining < -60) {
           // ended long ago while the app was in the background: no late bell, but show that it ended
+          pushForget(); // the notification (if any) already went out at the end: no cancel
           stopRest();
           const mins = Math.max(1, Math.round(-remaining / 60));
           if (mins > 30) return; // a rest that ended long ago isn't worth a red alert
@@ -1673,6 +1734,8 @@
         }
         rest.total = sanitizeNumber(saved.total, { min: 1, max: 3600, fallback: Math.ceil((endsAt - now) / 1000) });
         rest.exId = typeof saved.exId === 'string' ? sanitizeId(saved.exId, '') : '';
+        // the service may still have this rest's notification from before: so it's called off in the last 3 s
+        if (push.enabled && push.sub) push.scheduledFor = endsAt;
         showRestBar(endsAt);
         if (endsAt - now > PUSH_CANCEL_LEAD_MS) pushSchedule(); // in case the app was closed before it was sent
         updateWakeLock(); // may be refused without a tap after a relaunch: then it retries on the next tap
@@ -1847,7 +1910,7 @@
         rest.endsAt += deltaSec * 1000;
         rest.total = Math.max(rest.total + deltaSec, 1);
         saveRunningRest();
-        pushSchedule(); // move the notification to the new end time
+        pushSchedule(true); // move the notification to the new end time (held back briefly: taps come in a row)
         updateRestBar();
       }
 
@@ -1860,7 +1923,9 @@
         rest.endsAt = 0;
         rest.exId = '';
         saveRunningRest();
-        pushCancel(); // skipped / ended here: no notification
+        // ended at its time: the notification fires now anyway (a cancel could only race it); skipped: call it off
+        if (keepWakeForAlert === true) pushForget();
+        else pushCancel();
         document.getElementById('restBar').classList.add('hidden');
         positionToast();
         document.title = rest.baseTitle;
@@ -1868,11 +1933,17 @@
       }
 
       function finishRest() {
+        // still set at the end: the app was in the background (else it's called off 3 s early), so the
+        // notification is the alert; no bell or vibration on top of it
+        const notified = push.enabled && Boolean(push.sub) && push.scheduledFor > 0 && Date.now() >= push.scheduledFor;
         stopRest(true);
-        playRestOverSound();
-        // Android only: iPhones (WebKit) have no Vibration API
-        // (and only after a tap: browsers block vibrate() before any user interaction and log an error)
-        if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([200, 100, 200, 100, 300]);
+        if (!document.hidden) clearRestNotifications(); // one that arrived while the app was open
+        if (!notified) {
+          playRestOverSound();
+          // Android only: iPhones (WebKit) have no Vibration API
+          // (and only after a tap: browsers block vibrate() before any user interaction and log an error)
+          if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([200, 100, 200, 100, 300]);
+        }
         showRestAlert('Tap to dismiss');
         showToast('Rest over — time for your next set 💪'); // the toast is the screen-reader announcement
       }
@@ -3720,10 +3791,12 @@
         clearRestNotifications();
         refreshPushSubscription();
       });
+      window.addEventListener('pagehide', pushFlush);
       document.getElementById('restNotify').addEventListener('change', (e) => {
         if (!e.target.checked) {
           pushCancel();
           push.enabled = false;
+          pushUnsubscribe();
           savePushSettings();
           renderPushSettings();
           return;
@@ -3740,6 +3813,7 @@
         Promise.resolve(permission)
           .then(async (result) => {
             if (result !== 'granted') throw new Error('not allowed');
+            await pushUnsubscribing; // a switch-off just before must not remove the new address
             const sub = await withTimeout(getPushSubscription(true), 15000);
             if (!sub) throw new Error('no subscription');
             push.sub = sub;
@@ -3802,6 +3876,7 @@
       renderPushSettings();
       restoreRunningRest();
       refreshPushSubscription();
+      clearRestNotifications(); // a notification from while the app was closed
       renderUnitToggle();
       updateHistoryBadge();
       renderDailyGoals();
