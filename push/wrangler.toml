@@ -1,0 +1,25 @@
+# IronLogs push service. Deploy from this folder: npx wrangler@4 deploy
+# The private signing key is a Worker secret (VAPID_PRIVATE_JWK), never stored in the repo.
+name = "ironlogs-push"
+main = "src/worker.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGIN = "https://pinoydadmaker.github.io"
+VAPID_PUBLIC_KEY = "BIp4Dmtvk7IsImZvOp6jyfoIYsHQPL5oaU9r_0iHN9_u5bTY_63OGot49RumgnW76pxf1yL2RrCiHEDS7ybdQEs"
+VAPID_SUBJECT = "https://pinoydadmaker.github.io/IronLogs/"
+
+[[durable_objects.bindings]]
+name = "REST_TIMER"
+class_name = "RestTimer"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RestTimer"]
+
+# At most 30 requests a minute per IP address (a phone sends a few per rest)
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }

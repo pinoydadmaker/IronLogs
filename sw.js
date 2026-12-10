@@ -3,7 +3,7 @@
 // RELEASING A CHANGE: bump VERSION below AND the `?v=` number on the styles.css
 // <link> in index.html (the app version) to the same number. Phones pick the new
 // version up the next time the app is opened or brought back to the foreground.
-const VERSION = '14';
+const VERSION = '15';
 const CACHE_VERSION = 'ironlog-v' + VERSION;
 
 const INDEX_URL = new URL('./index.html', self.location).href;
@@ -140,4 +140,38 @@ self.addEventListener('fetch', (event) => {
 
   if (!sameOrigin) return;
   event.respondWith(handleAsset(event));
+});
+
+// "Rest over" notification from the IronLogs push service (push/ in the repo): sent when a rest ends
+// while the app is in the background. The text is fixed here; the message only says which rest it was.
+const REST_TAG = 'ironlogs-rest';
+self.addEventListener('push', (event) => {
+  event.waitUntil(
+    self.registration.showNotification('Rest over', {
+      body: 'Time for your next set 💪',
+      tag: REST_TAG,
+      renotify: true,
+      icon: './icons/icon-192.png',
+      badge: './icons/logo-96.png'
+    })
+  );
+});
+
+// Tapping the notification opens the app (or brings it to the front)
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const app = windows.find((c) => new URL(c.url).pathname.startsWith(SCOPE_PATH));
+      if (app) {
+        try {
+          return await app.focus();
+        } catch (e) {
+          // fall through and open a new window
+        }
+      }
+      return self.clients.openWindow(SCOPE_PATH);
+    })()
+  );
 });
