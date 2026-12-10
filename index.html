@@ -282,7 +282,7 @@
               <input id="restNotify" type="checkbox" aria-describedby="restNotifyHelp" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
               <span>Notify me when a rest ends, even in other apps</span>
             </label>
-            <p id="restNotifyHelp" aria-live="polite" aria-atomic="true" class="mt-0.5 pl-5 text-[11px] leading-snug text-slate-400">Sends a notification with your phone's notification sound when the rest is over, even while you're in another app or the phone is locked.</p>
+            <p id="restNotifyHelp" aria-live="polite" aria-atomic="true" class="mt-0.5 pl-5 text-[11px] leading-snug text-slate-400" hidden></p>
           </div>
         </div>
       </div>
@@ -1240,7 +1240,6 @@
       const PUSH_TAG = 'ironlogs-rest'; // the notification's tag (sw.js uses the same)
       // still in the app near the end: the bell rings here, so the notification is called off this early
       const PUSH_CANCEL_LEAD_MS = 3000;
-      const PUSH_HELP = "Plays your phone's notification sound when a rest ends, even in another app or with the phone locked (not on silent).";
       const PUSH_DENIED = 'Notifications are off for IronLogs. Turn them on in iPhone Settings → Notifications → IronLogs, then try again.';
       const PUSH_STOPPED = 'Notifications stopped. Turn the switch on again to restart them.';
       const PUSH_DEBOUNCE_MS = 500; // ±15 taps in a row send one update
@@ -1283,15 +1282,20 @@
       function renderPushSettings(message) {
         const box = document.getElementById('restNotify');
         const help = document.getElementById('restNotifyHelp');
+        // no text under the switch, except when something needs the user's attention
+        const show = (text) => {
+          help.textContent = text || '';
+          help.hidden = !text;
+        };
         if (!pushSupported()) {
           box.checked = false;
           box.disabled = true;
-          help.textContent = 'Works when IronLogs is opened from its Home Screen icon (iPhone: iOS 16.4 or newer).';
+          show('Works when IronLogs is opened from its Home Screen icon (iPhone: iOS 16.4 or newer).');
           return;
         }
         box.disabled = push.busy;
         box.checked = push.enabled;
-        help.textContent = message || PUSH_HELP;
+        show(message);
       }
 
       function pushKeyBytes() {
@@ -3813,7 +3817,7 @@
           permission = Promise.reject(err);
         }
         push.busy = true;
-        renderPushSettings('Turning on…');
+        renderPushSettings();
         Promise.resolve(permission)
           .then(async (result) => {
             if (result !== 'granted') throw new Error('not allowed');
@@ -3824,7 +3828,7 @@
             push.enabled = true;
             savePushSettings();
             push.busy = false;
-            renderPushSettings("On. You'll get a notification when each rest ends.");
+            renderPushSettings();
             if (rest.endsAt && rest.endsAt - Date.now() > PUSH_CANCEL_LEAD_MS) pushSchedule();
           })
           .catch(() => {
