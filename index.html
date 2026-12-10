@@ -272,10 +272,9 @@
           </div>
           <div class="mt-1">
             <label class="inline-flex cursor-pointer items-center gap-1.5 py-1 text-xs text-slate-400">
-              <input id="restKeepAwake" type="checkbox" aria-describedby="restKeepAwakeHelp" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
-              <span>Keep screen on during rests</span>
+              <input id="restKeepAwake" type="checkbox" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
+              <span>Keep screen on during rest (auto-lock off)</span>
             </label>
-            <p id="restKeepAwakeHelp" class="mt-0.5 pl-5 text-[11px] leading-snug text-slate-400">Stops your phone auto-locking while a rest counts down (pressing the lock button still locks it).</p>
           </div>
           <div class="mt-1">
             <label class="inline-flex cursor-pointer items-center gap-1.5 py-1 text-xs text-slate-400">
@@ -1144,7 +1143,7 @@
       // Rest Timer
       // duration = default for exercises with no remembered time (the last preset picked anywhere)
       // exId = the exercise card whose rest is running (if any)
-      // keepAwake ("Keep screen on during rests"): hold a screen wake lock while a rest counts down / REST OVER shows
+      // keepAwake ("Keep screen on during rest"): hold a screen wake lock while a rest counts down / REST OVER shows
       const rest = { duration: 90, autoStart: true, keepAwake: true, endsAt: 0, total: 0, exId: '', tick: null, audioCtx: null, baseTitle: document.title };
 
       const sanitizeRestSeconds = (val, fallback) => sanitizeNumber(val, { min: 15, max: 900, integer: true, fallback });
@@ -1771,7 +1770,7 @@
         stopUnlockListeners = teardown;
       }
 
-      // Screen Wake Lock ("Keep screen on during rests"): iOS freezes a web app when the phone locks, so the
+      // Screen Wake Lock ("Keep screen on during rest"): iOS freezes a web app when the phone locks, so the
       // rest can't finish while locked. Hold a wake lock while a rest counts down or REST OVER is showing.
       // The browser drops it when the page is hidden; it is asked for again on return. Feature-detected:
       // where unsupported or refused nothing changes. (iOS support in home-screen apps depends on the iOS
