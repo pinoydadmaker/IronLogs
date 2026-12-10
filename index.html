@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <!-- Everything is served from this site: no third-party requests are allowed -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://ironlogs-push.jomark-lagmay.workers.dev; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <meta name="referrer" content="no-referrer" />
   <title>IronLogs — Workout &amp; Volume Tracker</title>
   <meta name="theme-color" content="#020617" />
@@ -66,7 +66,7 @@
   <!-- Built from src/input.css with Tailwind (see README: "Changing styles").
        APP VERSION: the ?v= number below is the app version. When releasing a change, bump it
        together with VERSION in sw.js (same number). -->
-  <link id="appStyles" rel="stylesheet" href="styles.css?v=14" />
+  <link id="appStyles" rel="stylesheet" href="styles.css?v=15" />
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
   <!-- Top Bar -->
@@ -276,6 +276,13 @@
               <span>Keep screen on during rests</span>
             </label>
             <p id="restKeepAwakeHelp" class="mt-0.5 pl-5 text-[11px] leading-snug text-slate-400">Stops your phone auto-locking while a rest counts down (pressing the lock button still locks it).</p>
+          </div>
+          <div class="mt-1">
+            <label class="inline-flex cursor-pointer items-center gap-1.5 py-1 text-xs text-slate-400">
+              <input id="restNotify" type="checkbox" aria-describedby="restNotifyHelp" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
+              <span>Notify me when a rest ends, even in other apps</span>
+            </label>
+            <p id="restNotifyHelp" class="mt-0.5 pl-5 text-[11px] leading-snug text-slate-400">Sends a notification with your phone's notification sound when the rest is over, even while you're in another app or the phone is locked.</p>
           </div>
           <p id="restBellNote" class="mt-2 text-xs leading-snug text-slate-400">The rest bell plays over your music without pausing it. It can't be heard when your phone is on silent; the red REST OVER banner still shows.</p>
         </div>
@@ -1223,6 +1230,161 @@
         }
       }
 
+      // ---- Rest-over notification (also while another app is open or the phone is locked) ----
+      // iOS freezes web apps in the background, so the in-app bell can't ring there. Instead the app tells
+      // its small push service (push/ in this repo, a Cloudflare Worker) when the rest ends, and the
+      // service sends a notification at that moment. Only the end time and this phone's push address are
+      // sent. Needs iOS 16.4+ with the app opened from the Home Screen. Kept per phone (not in exports).
+      const PUSH_URL = 'https://ironlogs-push.jomark-lagmay.workers.dev';
+      const PUSH_PUBLIC_KEY = 'BIp4Dmtvk7IsImZvOp6jyfoIYsHQPL5oaU9r_0iHN9_u5bTY_63OGot49RumgnW76pxf1yL2RrCiHEDS7ybdQEs';
+      const PUSH_KEY = 'ironlog_push_v1'; // { enabled, sub }
+      const PUSH_TAG = 'ironlogs-rest'; // the notification's tag (sw.js uses the same)
+      // still in the app near the end: the bell rings here, so the notification is called off this early
+      const PUSH_CANCEL_LEAD_MS = 3000;
+      const PUSH_HELP = "Plays your phone's notification sound when a rest ends, even in another app or with the phone locked (not on silent).";
+      const PUSH_DENIED = 'Notifications are off for IronLogs. Turn them on in iPhone Settings → Notifications → IronLogs, then try again.';
+      const push = { enabled: false, sub: null, seq: 0, scheduledFor: 0, busy: false };
+
+      const pushSupported = () =>
+        window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+      function validPushSub(sub) {
+        return Boolean(sub && typeof sub.endpoint === 'string' && sub.endpoint.startsWith('https://') && sub.keys &&
+          typeof sub.keys.p256dh === 'string' && typeof sub.keys.auth === 'string');
+      }
+
+      function loadPushSettings() {
+        try {
+          const raw = JSON.parse(localStorage.getItem(PUSH_KEY) || 'null');
+          if (raw && typeof raw === 'object') {
+            push.enabled = raw.enabled === true;
+            push.sub = validPushSub(raw.sub) ? { endpoint: raw.sub.endpoint, keys: { p256dh: raw.sub.keys.p256dh, auth: raw.sub.keys.auth } } : null;
+          }
+        } catch (e) {
+          // keep off
+        }
+        // permission taken away in iPhone Settings, or the page can't do push here (e.g. opened in a Safari tab)
+        if (push.enabled && (!pushSupported() || Notification.permission !== 'granted')) push.enabled = false;
+      }
+
+      function savePushSettings() {
+        try {
+          localStorage.setItem(PUSH_KEY, JSON.stringify({ enabled: push.enabled, sub: push.sub }));
+        } catch (e) {
+          // non-critical
+        }
+      }
+
+      function renderPushSettings(message) {
+        const box = document.getElementById('restNotify');
+        const help = document.getElementById('restNotifyHelp');
+        if (!pushSupported()) {
+          box.checked = false;
+          box.disabled = true;
+          help.textContent = 'Works when IronLogs is opened from its Home Screen icon (iPhone: iOS 16.4 or newer).';
+          return;
+        }
+        box.disabled = push.busy;
+        box.checked = push.enabled;
+        help.textContent = message || PUSH_HELP;
+      }
+
+      function pushKeyBytes() {
+        const b64 = PUSH_PUBLIC_KEY.replace(/-/g, '+').replace(/_/g, '/');
+        const bin = atob(b64 + '==='.slice((b64.length + 3) % 4));
+        return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+      }
+
+      function sameKey(buf) {
+        if (!buf) return true; // the browser doesn't say: assume it's ours
+        const a = new Uint8Array(buf);
+        const b = pushKeyBytes();
+        return a.length === b.length && a.every((v, i) => v === b[i]);
+      }
+
+      const withTimeout = (promise, ms) =>
+        Promise.race([promise, new Promise((resolve, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
+
+      // This phone's push address (creating one when `create`); null when there is none
+      async function getPushSubscription(create) {
+        const reg = await withTimeout(navigator.serviceWorker.ready, 10000);
+        let sub = await reg.pushManager.getSubscription();
+        if (sub && !sameKey(sub.options && sub.options.applicationServerKey)) {
+          await sub.unsubscribe().catch(() => {});
+          sub = null;
+        }
+        if (!sub && create) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKeyBytes() });
+        const json = sub ? sub.toJSON() : null;
+        return validPushSub(json) ? { endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } } : null;
+      }
+
+      // Fire-and-forget: keepalive lets it finish while iOS is putting the app away.
+      // text/plain keeps it a "simple" request (no extra preflight round trip first).
+      function pushSend(action) {
+        if (!push.enabled || !push.sub) return;
+        push.seq = Math.max(Date.now(), push.seq + 1); // only grows, also across launches
+        const body = { sub: push.sub, seq: push.seq };
+        if (action === 'schedule') body.at = Math.round(rest.endsAt);
+        try {
+          fetch(`${PUSH_URL}/${action}`, {
+            method: 'POST',
+            mode: 'cors',
+            credentials: 'omit',
+            keepalive: true,
+            headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+            body: JSON.stringify(body)
+          }).catch(() => {});
+        } catch (e) {
+          // offline or blocked: the in-app bell still works
+        }
+      }
+
+      function pushSchedule() {
+        if (!rest.endsAt || !push.enabled) return;
+        push.scheduledFor = rest.endsAt;
+        pushSend('schedule');
+      }
+
+      function pushCancel() {
+        if (!push.scheduledFor) return;
+        push.scheduledFor = 0;
+        pushSend('cancel');
+      }
+
+      // A notification that already arrived is cleared once the app is open again
+      function clearRestNotifications() {
+        if (!pushSupported()) return;
+        withTimeout(navigator.serviceWorker.ready, 5000)
+          .then((reg) => reg.getNotifications({ tag: PUSH_TAG }))
+          .then((list) => list.forEach((n) => n.close()))
+          .catch(() => {});
+      }
+
+      // On launch / back in the app: pick up a changed push address; turn off if permission was removed
+      let pushRefreshing = false;
+      function refreshPushSubscription() {
+        if (!push.enabled || pushRefreshing || push.busy) return;
+        if (Notification.permission !== 'granted') {
+          push.enabled = false;
+          savePushSettings();
+          renderPushSettings();
+          return;
+        }
+        pushRefreshing = true;
+        getPushSubscription(true)
+          .then((sub) => {
+            if (!sub || !push.enabled) return;
+            const changed = !push.sub || push.sub.endpoint !== sub.endpoint || push.sub.keys.p256dh !== sub.keys.p256dh;
+            push.sub = sub;
+            savePushSettings();
+            if (changed && rest.endsAt && rest.endsAt - Date.now() > PUSH_CANCEL_LEAD_MS) pushSchedule();
+          })
+          .catch(() => {})
+          .finally(() => {
+            pushRefreshing = false;
+          });
+      }
+
       function formatClock(totalSec) {
         const s = Math.max(0, Math.ceil(totalSec));
         return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -1478,6 +1640,8 @@
           finishRest();
           return;
         }
+        // in the app as the rest ends: the bell rings here, so call off the notification (sent again if hidden)
+        if (!document.hidden && remaining * 1000 <= PUSH_CANCEL_LEAD_MS) pushCancel();
         document.getElementById('restTime').textContent = formatClock(remaining);
         document.getElementById('restProgress').style.width = `${Math.max(0, Math.min(100, (remaining / rest.total) * 100))}%`;
         document.title = `${formatClock(remaining)} rest · IronLogs`;
@@ -1510,6 +1674,7 @@
         rest.total = sanitizeNumber(saved.total, { min: 1, max: 3600, fallback: Math.ceil((endsAt - now) / 1000) });
         rest.exId = typeof saved.exId === 'string' ? sanitizeId(saved.exId, '') : '';
         showRestBar(endsAt);
+        if (endsAt - now > PUSH_CANCEL_LEAD_MS) pushSchedule(); // in case the app was closed before it was sent
         updateWakeLock(); // may be refused without a tap after a relaunch: then it retries on the next tap
         // the bell needs one tap first (browser audio rules), so unlock it on the next touch
         unlockAudioOnNextTap();
@@ -1668,6 +1833,8 @@
         rest.exId = exId;
         showRestBar(Date.now() + seconds * 1000);
         saveRunningRest();
+        pushSchedule(); // the notification for when this rest ends (replaces any earlier one)
+        clearRestNotifications();
         updateWakeLock(); // still inside the tap that started the rest
       }
 
@@ -1680,6 +1847,7 @@
         rest.endsAt += deltaSec * 1000;
         rest.total = Math.max(rest.total + deltaSec, 1);
         saveRunningRest();
+        pushSchedule(); // move the notification to the new end time
         updateRestBar();
       }
 
@@ -1692,6 +1860,7 @@
         rest.endsAt = 0;
         rest.exId = '';
         saveRunningRest();
+        pushCancel(); // skipped / ended here: no notification
         document.getElementById('restBar').classList.add('hidden');
         positionToast();
         document.title = rest.baseTitle;
@@ -3541,6 +3710,52 @@
         if (!document.hidden && rest.endsAt) updateRestBar();
         updateWakeLock(); // the browser dropped the wake lock while hidden: ask again if still needed
       });
+      // Leaving the app during a rest: make sure the notification is set (it may have been called off near
+      // the end). Back in the app: clear a delivered notification and check the push address.
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          if (rest.endsAt) pushSchedule();
+          return;
+        }
+        clearRestNotifications();
+        refreshPushSubscription();
+      });
+      document.getElementById('restNotify').addEventListener('change', (e) => {
+        if (!e.target.checked) {
+          pushCancel();
+          push.enabled = false;
+          savePushSettings();
+          renderPushSettings();
+          return;
+        }
+        // iOS only shows the permission prompt when it's asked straight from the tap
+        let permission;
+        try {
+          permission = Notification.requestPermission();
+        } catch (err) {
+          permission = Promise.reject(err);
+        }
+        push.busy = true;
+        renderPushSettings('Turning on…');
+        Promise.resolve(permission)
+          .then(async (result) => {
+            if (result !== 'granted') throw new Error('not allowed');
+            const sub = await withTimeout(getPushSubscription(true), 15000);
+            if (!sub) throw new Error('no subscription');
+            push.sub = sub;
+            push.enabled = true;
+            savePushSettings();
+            push.busy = false;
+            renderPushSettings("On. You'll get a notification when each rest ends.");
+            if (rest.endsAt && rest.endsAt - Date.now() > PUSH_CANCEL_LEAD_MS) pushSchedule();
+          })
+          .catch(() => {
+            push.busy = false;
+            push.enabled = false;
+            savePushSettings();
+            renderPushSettings(Notification.permission === 'denied' ? PUSH_DENIED : "Couldn't turn on notifications. Check your connection and try again.");
+          });
+      });
 
       // Keep the in-progress workout safe: save on every change and when the app is hidden
       const logTabEl = document.getElementById('tab-log');
@@ -3583,7 +3798,10 @@
       setAudioSessionType('ambient'); // mix with other apps' audio by default (iOS 17+)
       loadRestByExercise();
       renderRestSettings();
+      loadPushSettings();
+      renderPushSettings();
       restoreRunningRest();
+      refreshPushSubscription();
       renderUnitToggle();
       updateHistoryBadge();
       renderDailyGoals();
