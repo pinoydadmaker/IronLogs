@@ -282,7 +282,7 @@
               <input id="restNotify" type="checkbox" aria-describedby="restNotifyHelp" class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500" />
               <span>Notify me when a rest ends, even in other apps</span>
             </label>
-            <p id="restNotifyHelp" class="mt-0.5 pl-5 text-[11px] leading-snug text-slate-400">Sends a notification with your phone's notification sound when the rest is over, even while you're in another app or the phone is locked.</p>
+            <p id="restNotifyHelp" aria-live="polite" aria-atomic="true" class="mt-0.5 pl-5 text-[11px] leading-snug text-slate-400">Sends a notification with your phone's notification sound when the rest is over, even while you're in another app or the phone is locked.</p>
           </div>
           <p id="restBellNote" class="mt-2 text-xs leading-snug text-slate-400">The rest bell plays over your music without pausing it. It can't be heard when your phone is on silent; the red REST OVER banner still shows.</p>
         </div>
@@ -1339,7 +1339,8 @@
         if (!push.enabled || !push.sub) return;
         const now = Date.now();
         push.seq = Math.max(now, push.seq + 1); // only grows, also across launches (saved)
-        if (push.seq > now + 3600 * 1000) push.seq = now; // clock set back an hour+: the service accepts that
+        // clock set back over an hour: restart from now, which the service accepts (it allows 1 h back; +1 min margin)
+        if (push.seq > now + 3660 * 1000) push.seq = now;
         savePushSettings();
         const body = { sub: push.sub, seq: push.seq };
         if (action === 'schedule') body.in = Math.max(0, Math.round(rest.endsAt - now));
@@ -1416,6 +1417,7 @@
       function refreshPushSubscription() {
         if (!push.enabled || pushRefreshing || push.busy) return;
         if (Notification.permission !== 'granted') {
+          pushCancel(); // notifications were turned off in iPhone Settings: drop a pending one too
           push.enabled = false;
           savePushSettings();
           renderPushSettings();
@@ -1425,7 +1427,8 @@
         withTimeout(getPushSubscription(true), 15000)
           .then((sub) => {
             if (!sub || !push.enabled) return;
-            const changed = !push.sub || push.sub.endpoint !== sub.endpoint || push.sub.keys.p256dh !== sub.keys.p256dh;
+            const changed = !push.sub || push.sub.endpoint !== sub.endpoint || push.sub.keys.p256dh !== sub.keys.p256dh ||
+              push.sub.keys.auth !== sub.keys.auth;
             push.sub = sub;
             savePushSettings();
             if (changed && rest.endsAt && rest.endsAt - Date.now() > PUSH_CANCEL_LEAD_MS) pushSchedule();
@@ -1935,7 +1938,9 @@
       function finishRest() {
         // still set at the end: the app was in the background (else it's called off 3 s early), so the
         // notification is the alert; no bell or vibration on top of it
-        const notified = push.enabled && Boolean(push.sub) && push.scheduledFor > 0 && Date.now() >= push.scheduledFor;
+        // (permission may have been turned off in iPhone Settings meanwhile: then the bell rings as usual)
+        const notified = push.enabled && Boolean(push.sub) && push.scheduledFor > 0 && Date.now() >= push.scheduledFor &&
+          'Notification' in window && Notification.permission === 'granted';
         stopRest(true);
         if (!document.hidden) clearRestNotifications(); // one that arrived while the app was open
         if (!notified) {
